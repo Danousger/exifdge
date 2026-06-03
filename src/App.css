@@ -208,11 +208,10 @@ body {
   background: #fcfcfc;
 }
 .watermark-logo {
-  position: absolute; max-width: 90%; max-height: 90%;
-  object-fit: contain; opacity: 0.12; pointer-events: none; user-select: none;
-  filter: grayscale(100%) brightness(1.1) contrast(0.85);
+  position: absolute; width: 100%; height: 100%;
+  object-fit: cover; opacity: 0.10; pointer-events: none; user-select: none;
 }
-.watermark-logo.watermark-dim { opacity: 0.06; }
+.watermark-logo.watermark-dim { opacity: 0.05; }
 .watermark-text {
   position: relative; z-index: 1; color: var(--text-dim);
   font-size: 15px; font-weight: 400; letter-spacing: 0.3px;
@@ -229,8 +228,7 @@ body {
 }
 .preview-logo-badge {
   position: absolute; right: 16px; bottom: 16px; width: 48px; height: 48px;
-  object-fit: contain; opacity: 0.25; pointer-events: none; user-select: none;
-  filter: grayscale(100%) brightness(1.2) contrast(0.8);
+  object-fit: contain; opacity: 0.30; pointer-events: none; user-select: none;
 }
 
 /* ── Preview info + load button ── */
