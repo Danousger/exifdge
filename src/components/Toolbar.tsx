@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { ImageFileWithMatch, ExifEntry } from "../App";
@@ -15,10 +16,45 @@ interface Props {
   onSortByName: () => void;
 }
 
+const DEFAULT_PATTERN = "{DateTimeOriginal}_{Make}_{ReelName}_{ImageNumber}";
+
+function sanitizeFilename(s: string): string {
+  return s
+    .replace(/[:]/g, "")           // strip colons
+    .replace(/\s+/g, "_")          // spaces → underscores
+    .replace(/[\\\/*?"<>|()]/g, "") // remove illegal chars
+    .replace(/_+/g, "_")           // collapse underscores
+    .replace(/^_|_$/g, "")         // trim leading/trailing _
+    .slice(0, 120);                // reasonable max length
+}
+
+/** Resolve {FieldName} placeholders against image EXIF */
+function resolvePattern(pattern: string, img: ImageFileWithMatch): string {
+  return pattern.replace(/\{(\w+)\}/g, (_, field: string) => {
+    const entry = img.exif.find(e => e.tag === field);
+    if (!entry) return field; // keep placeholder if field not found
+    let val = entry.value;
+    // Reformat DateTimeOriginal: "2026:04:15 08:28:49" → "20260415_082849"
+    if (field === "DateTimeOriginal") {
+      val = val.replace(/[:\s]/g, (ch: string) => ch === " " ? "_" : "");
+    }
+    // Reformat ImageNumber: pad to 3 digits
+    if (field === "ImageNumber") {
+      const n = parseInt(val, 10);
+      if (!isNaN(n)) val = String(n).padStart(3, "0");
+    }
+    return sanitizeFilename(val);
+  });
+}
+
 export default function Toolbar({
   images, setImages, selectedIndex, setSelectedIndex,
   outputFolder, setOutputFolder, showMsg, saving, setSaving, onSortByName,
 }: Props) {
+  const [filenamePattern, setFilenamePattern] = useState(DEFAULT_PATTERN);
+  const selectedImage = selectedIndex >= 0 ? images[selectedIndex] : null;
+  const namePreview = selectedImage ? resolvePattern(filenamePattern, selectedImage) : "";
+
   // ── 导入图片（跳过缩略图生成，延迟加载）──
   const handleImportImages = async () => {
     try {
@@ -101,7 +137,10 @@ export default function Toolbar({
 
     for (const img of images) {
       if (img.exif.length === 0) { skipped++; continue; }
-      const outPath = `${outputFolder}/${img.name}`;
+      // Resolve filename from pattern
+      const baseName = resolvePattern(filenamePattern, img) || img.name.split(".")[0];
+      const ext = img.name.split(".").pop() || "tif";
+      const outPath = `${outputFolder}/${baseName}.${ext}`;
       try {
         await invoke("write_image_exif", { inputPath: img.path, outputPath: outPath, entries: img.exif });
         saved++;
@@ -128,6 +167,24 @@ export default function Toolbar({
         {outputFolder ? "输出目录" : "选择输出目录"}
       </button>
       {outputFolder && <span className="path-hint" title={outputFolder}>{outputFolder.replace(/^.*[\\/]/, "")}</span>}
+
+      <span className="tbl-sep" />
+
+      <div className="pattern-group">
+        <input
+          className="pattern-input"
+          type="text"
+          value={filenamePattern}
+          onChange={(e) => setFilenamePattern(e.target.value)}
+          title="命名格式: {DateTimeOriginal}_{Make}_{ImageNumber}"
+          placeholder={DEFAULT_PATTERN}
+        />
+        {namePreview && (
+          <span className="name-preview" title={namePreview}>
+            {namePreview}{selectedImage ? `.${selectedImage.name.split(".").pop()}` : ""}
+          </span>
+        )}
+      </div>
 
       <span className="spacer" />
 

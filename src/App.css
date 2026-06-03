@@ -80,6 +80,22 @@ body {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
+/* Filename pattern */
+.pattern-group {
+  display: flex; align-items: center; gap: 6px;
+}
+.pattern-input {
+  width: 280px; padding: 5px 10px; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--input-bg); color: var(--text);
+  font-size: 13px; font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
+}
+.pattern-input:focus { outline: none; border-color: var(--highlight); }
+.name-preview {
+  font-size: 12px; color: var(--text-dim); max-width: 300px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
+}
+
 /* ── Message ── */
 .app-message { padding: 6px 16px; font-size: 14px; flex-shrink: 0; }
 .msg-error { background: #ffeaea; color: var(--error); }
