@@ -90,15 +90,18 @@ export default function FileList({ images, setImages, selectedIndex, onSelect }:
               {isDropBefore && <div className="drop-indicator" />}
               <div
                 className={`file-item${isActive ? " active" : ""}`}
-                draggable
-                onDragStart={(e) => handleDragStart(e, i)}
                 onDragOver={(e) => handleDragOver(e, i)}
                 onDragLeave={handleDragLeave}
                 onDrop={(e) => handleDrop(e, i)}
-                onDragEnd={handleDragEnd}
                 onClick={() => onSelect(i)}
               >
-                <span className="drag-handle" title="Drag to reorder">::</span>
+                <span
+                  className="drag-handle"
+                  draggable={true}
+                  onDragStart={(e) => handleDragStart(e, i)}
+                  onDragEnd={handleDragEnd}
+                  title="Drag to reorder"
+                >::</span>
                 <span className="file-icon">{fmt}</span>
                 <span className="file-name" title={img.name}>{img.name}</span>
                 <span className={`file-badge${img.exif.length > 0 ? " matched" : ""}`}>
