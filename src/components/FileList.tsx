@@ -106,6 +106,7 @@ export default function FileList({ images, setImages, selectedIndex, onSelect }:
                   onPointerUp={handlePointerUp}
                   title="拖拽排序"
                 />
+                <span className="file-idx">{i + 1}</span>
                 <span className="file-icon">{fmt}</span>
                 <span className="file-name" title={img.name}>{img.name}</span>
                 <span className={`file-badge${img.exif.length > 0 ? " matched" : ""}`}>
