@@ -32,7 +32,7 @@ function sanitizeFilename(s: string): string {
 function resolvePattern(pattern: string, img: ImageFileWithMatch): string {
   return pattern.replace(/\{(\w+)\}/g, (_, field: string) => {
     const entry = img.exif.find(e => e.tag === field);
-    if (!entry) return field; // keep placeholder if field not found
+    if (!entry) return ""; // field not found → remove placeholder
     let val = entry.value;
     // Reformat DateTimeOriginal: "2026:04:15 08:28:49" → "20260415_082849"
     if (field === "DateTimeOriginal") {
@@ -109,7 +109,7 @@ export default function Toolbar({
         const jsonExif = entriesArray[i];
         const exifEntries: ExifEntry[] = [];
         for (const [tag, value] of Object.entries(jsonExif)) {
-          if (tag === "SourceFile" || tag === "ImageNumber") continue;
+          if (tag === "SourceFile") continue;
           exifEntries.push({ tag, value: typeof value === "number" ? String(value) : String(value) });
         }
         return { ...img, exif: exifEntries, jsonMatchIndex: i };
@@ -137,8 +137,9 @@ export default function Toolbar({
 
     for (const img of images) {
       if (img.exif.length === 0) { skipped++; continue; }
-      // Resolve filename from pattern
-      const baseName = resolvePattern(filenamePattern, img) || img.name.split(".")[0];
+      // Resolve filename from pattern; fallback to original if empty
+      const resolved = resolvePattern(filenamePattern, img).replace(/^_+|_+$/g, "").replace(/_+/g, "_");
+      const baseName = resolved || img.name.replace(/\.[^.]+$/, "");
       const ext = img.name.split(".").pop() || "tif";
       const outPath = `${outputFolder}/${baseName}.${ext}`;
       try {
