@@ -362,59 +362,59 @@ fn write_exif_to_tiff(data:&[u8], output:&str, entries:&[ExifEntry]) -> Result<(
     let ifd0_off=rd_u32(&data[4..8],le) as usize;
     let existing=read_ifd(&data,ifd0_off,le)?;
 
-    // Build new EXIF blob and prepare new IFD0
-    let blob=build_exif_blob(entries,le);
-    // The blob has: header(8) + IFD0 + extra + ExifIFD + extra + GPSIFD + extra
-    // For TIFF we only need IFDs and extra (no header), appended at file end.
-    // But we have a full self-contained blob. Extract IFD0 and sub-IFDs.
-    // Simpler: parse blob's IFD0, add original TIFF's non-exif entries, rebuild.
-
-    let blob_le=blob[0]==0x49;
-    let b_ifd0_off=rd_u32(&blob[4..8],blob_le) as usize;
-    let blob_ifd0=read_ifd(&blob,b_ifd0_off,blob_le)?;
-
-    // Merge: take original TIFF entries (image data pointers etc), add/update from blob
-    let mut merged=existing.clone();
-    for be in &blob_ifd0 {
-        if let Some(p)=merged.iter().position(|x|x.tag==be.tag) {merged[p]=be.clone();}
-        else {merged.push(be.clone());}
+    // 1. Classify entries by IFD type
+    let mut ifd0_new=Vec::new(); let mut exif_new=Vec::new(); let mut gps_new=Vec::new();
+    for e in entries {
+        if let Some(info)=get_tag_info(&e.tag) {
+            match info.ifd { Ifd::Ifd0=>ifd0_new.push(e), Ifd::Exif=>exif_new.push(e), Ifd::Gps=>gps_new.push(e) }
+        }
     }
+    let has_exif=!exif_new.is_empty(); let has_gps=!gps_new.is_empty();
 
+    // 2. Encode entries as IfdEntry
+    let enc=|e:&&ExifEntry|{
+        let info=get_tag_info(&e.tag).unwrap();
+        let(ft,d)=encode_value(info.id,&e.value,le);
+        let cnt=match ft {2=>d.len() as u32,5=>(d.len()/8) as u32,3=>(d.len()/2) as u32,_=>d.len() as u32};
+        IfdEntry{tag:info.id,ftype:ft,count:cnt,data:d}
+    };
+
+    // 3. Build ExifIFD and GPSIFD at end of file
     let file_len=data.len();
-    // Build sub-IFDs (Exif, GPS) from blob
-    let mut exif_entries=Vec::new(); let mut gps_entries=Vec::new();
-    if let Some(ep)=blob_ifd0.iter().find(|e|e.tag==0x8769) {
-        if ep.data.len()>=4 {if let Ok(sub)=read_ifd(&blob,rd_u32(&ep.data[..4],blob_le) as usize,blob_le) {exif_entries=sub;}}
-    }
-    if let Some(gp)=blob_ifd0.iter().find(|e|e.tag==0x8825) {
-        if gp.data.len()>=4 {if let Ok(sub)=read_ifd(&blob,rd_u32(&gp.data[..4],blob_le) as usize,blob_le) {gps_entries=sub;}}
-    }
-    let has_exif=!exif_entries.is_empty(); let has_gps=!gps_entries.is_empty();
-
-    let exif_base=file_len;
-    let(exif_blk,exif_ext)=build_ifd(&exif_entries,le,exif_base);
+    let(exif_blk,exif_ext)=if has_exif {
+        build_ifd(&exif_new.iter().map(enc).collect::<Vec<_>>(),le,file_len)
+    } else {(vec![],vec![])};
     let gps_base=file_len+exif_blk.len()+exif_ext.len();
-    let(gps_blk,gps_ext)=if has_gps {build_ifd(&gps_entries,le,gps_base)}else{(vec![],vec![])};
-    let nifd0_base=file_len+exif_blk.len()+exif_ext.len()+gps_blk.len()+gps_ext.len();
+    let(gps_blk,gps_ext)=if has_gps {
+        build_ifd(&gps_new.iter().map(enc).collect::<Vec<_>>(),le,gps_base)
+    } else {(vec![],vec![])};
 
-    // Update ExifIFD/GPSInfo pointers in merged
+    // 4. Build new IFD0: preserve original entries + merge user IFD0 entries + add pointers
+    let nifd0_base=gps_base+gps_blk.len()+gps_ext.len();
+    let mut merged=existing.clone();
+    for e in &ifd0_new {
+        let ie=enc(&e);
+        if let Some(p)=merged.iter().position(|x|x.tag==ie.tag) {merged[p]=ie;}
+        else {merged.push(ie);}
+    }
     if has_exif {
-        let d=(exif_base as u32).to_le_bytes().to_vec();
-        if let Some(p)=merged.iter().position(|x|x.tag==0x8769) {merged[p].data=d;merged[p].ftype=4;merged[p].count=1;}
-        else {merged.push(IfdEntry{tag:0x8769,ftype:4,count:1,data:d});}
+        let ptr=IfdEntry{tag:0x8769,ftype:4,count:1,data:wr_u32(file_len as u32,le).to_vec()};
+        if let Some(p)=merged.iter().position(|x|x.tag==0x8769) {merged[p]=ptr;}
+        else {merged.push(ptr);}
     }
     if has_gps {
-        let d=(gps_base as u32).to_le_bytes().to_vec();
-        if let Some(p)=merged.iter().position(|x|x.tag==0x8825) {merged[p].data=d;merged[p].ftype=4;merged[p].count=1;}
-        else {merged.push(IfdEntry{tag:0x8825,ftype:4,count:1,data:d});}
+        let ptr=IfdEntry{tag:0x8825,ftype:4,count:1,data:wr_u32(gps_base as u32,le).to_vec()};
+        if let Some(p)=merged.iter().position(|x|x.tag==0x8825) {merged[p]=ptr;}
+        else {merged.push(ptr);}
     }
     let(nifd0_blk,nifd0_ext)=build_ifd(&merged,le,nifd0_base);
 
-    let mut out=Vec::with_capacity(data.len()+nifd0_blk.len()+nifd0_ext.len()+exif_blk.len()+exif_ext.len()+gps_blk.len()+gps_ext.len()+8);
-    out.extend_from_slice(&data);
-    out.extend_from_slice(&exif_blk); out.extend_from_slice(&exif_ext);
-    out.extend_from_slice(&gps_blk); out.extend_from_slice(&gps_ext);
-    out.extend_from_slice(&nifd0_blk); out.extend_from_slice(&nifd0_ext);
+    // 5. Assemble output: [original data] [ExifIFD] [GPSIFD] [new IFD0]
+    let mut out=Vec::with_capacity(data.len()+exif_blk.len()+exif_ext.len()+gps_blk.len()+gps_ext.len()+nifd0_blk.len()+nifd0_ext.len()+8);
+    out.extend_from_slice(data);
+    if has_exif {out.extend_from_slice(&exif_blk);out.extend_from_slice(&exif_ext);}
+    if has_gps  {out.extend_from_slice(&gps_blk);out.extend_from_slice(&gps_ext);}
+    out.extend_from_slice(&nifd0_blk);out.extend_from_slice(&nifd0_ext);
     out[4..8].copy_from_slice(&wr_u32(nifd0_base as u32,le));
     fs::write(output,&out).map_err(|e|format!("write: {}",e))
 }
