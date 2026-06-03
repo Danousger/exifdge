@@ -19,6 +19,7 @@ export interface ImageFile {
 /** Which JSON entry (by index in the JSON array) is assigned to this image, or -1 if none */
 export interface ImageFileWithMatch extends ImageFile {
   jsonMatchIndex: number;
+  dimensions: string;  // e.g. "8000x6000" or "" if unknown
 }
 
 function App() {

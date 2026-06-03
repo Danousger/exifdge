@@ -480,11 +480,40 @@ fn write_exif_impl(input:&str, output:&str, entries:&[ExifEntry]) -> Result<(),S
     }
 }
 
+// ═══════════════════════════════════════════ Read TIFF dimensions (fast) ═══
+
+fn get_tiff_dimensions(data:&[u8]) -> Option<(u32,u32)> {
+    if data.len()<8 {return None}
+    let le=data[0]==0x49;
+    if rd_u16(&data[2..4],le)!=0x002A {return None}
+    let ifd0=read_ifd(data,rd_u32(&data[4..8],le) as usize,le).ok()?;
+    let w=ifd0.iter().find(|e|e.tag==0x0100)?;
+    let h=ifd0.iter().find(|e|e.tag==0x0101)?;
+    let width=if w.data.len()>=4 {rd_u32(&w.data,le)} else if w.data.len()>=2 {rd_u16(&w.data,le) as u32} else {return None};
+    let height=if h.data.len()>=4 {rd_u32(&h.data,le)} else if h.data.len()>=2 {rd_u16(&h.data,le) as u32} else {return None};
+    Some((width.max(1),height.max(1)))
+}
+
 // ═══════════════════════════════════════════ Preview ═══════════════════════
 
 fn get_preview_base64_impl(path:&str) -> Result<String,String> {
+    let ext=std::path::Path::new(path).extension().and_then(|e|e.to_str()).unwrap_or("").to_lowercase();
+
+    // TIFF: skip decode to avoid OOM on large scans; return dimensions
+    if ext=="tif"||ext=="tiff" {
+        let data=fs::read(path).map_err(|e|format!("read: {}",e))?;
+        return match get_tiff_dimensions(&data) {
+            Some((w,h)) => Err(format!("TIFF|{}x{}",w,h)),
+            None => Err("TIFF|unknown".into()),
+        };
+    }
+
+    // JPEG/PNG: decode with size limit
     let img=image::open(path).map_err(|e|format!("decode: {}",e))?;
-    let img=img.resize(1200,900,image::imageops::FilterType::Lanczos3);
+    let max_dim=900u32;
+    let(iw,ih)=(img.width(),img.height());
+    let(pw,ph)=if iw>ih {(max_dim,max_dim*ih/iw.max(1))} else {(max_dim*iw/ih.max(1),max_dim)};
+    let img=img.resize_exact(pw.max(1),ph.max(1),image::imageops::FilterType::Nearest);
     let mut buf=Vec::new();
     img.write_to(&mut std::io::Cursor::new(&mut buf),image::ImageFormat::Png).map_err(|e|format!("PNG: {}",e))?;
     Ok(BASE64.encode(&buf))

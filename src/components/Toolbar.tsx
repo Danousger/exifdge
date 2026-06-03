@@ -35,12 +35,23 @@ export default function Toolbar({
       for (const path of paths) {
         const name = path.replace(/^.*[\\/]/, "");
         try {
-          const base64 = await invoke<string>("get_preview_base64", { path });
+          // Try preview; TIFF returns dimensions as error "TIFF|WxH"
+          let base64 = "";
+          let dimensions = "";
+          try {
+            base64 = await invoke<string>("get_preview_base64", { path });
+          } catch (previewErr) {
+            const msg = String(previewErr);
+            if (msg.startsWith("TIFF|")) {
+              dimensions = msg.substring(5); // "8000x6000"
+            }
+          }
+
           let exif: ExifEntry[];
           try { exif = await invoke<ExifEntry[]>("read_image_exif", { path }); }
           catch { exif = []; }
 
-          newImages.push({ name, path, base64, exif, jsonMatchIndex: -1 });
+          newImages.push({ name, path, base64, exif, jsonMatchIndex: -1, dimensions });
         } catch (e) {
           showMsg(`Error: failed to read ${name} - ${e}`, true);
         }
