@@ -12,7 +12,9 @@ export default function ExifTable({ image, onEdit, onDelete, onAdd }: Props) {
     return (
       <>
         <h3>EXIF 数据</h3>
-        <div className="exif-empty">选择图片查看或编辑 EXIF 元数据</div>
+        <div className="exif-empty">
+          选择一张图片以查看或编辑其 EXIF 元数据
+        </div>
       </>
     );
   }

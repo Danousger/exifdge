@@ -31,16 +31,10 @@ export default function ImagePreview({ image, onLoadPreview }: Props) {
     <div className="preview-placeholder">
       <p style={{ fontWeight: 600 }}>{image.name}</p>
       {image.dimensions && <p style={{ marginTop: 4, color: "var(--text-dim)" }}>{image.dimensions} px</p>}
-      <button
-        onClick={handleLoad}
-        disabled={loading}
-        style={{
-          marginTop: 12, padding: "8px 20px", border: "none", borderRadius: 6,
-          background: "var(--btn-primary)", color: "#fff", cursor: "pointer",
-          fontSize: 14, fontFamily: "inherit",
-        }}
+      <button className="btn-primary" onClick={handleLoad} disabled={loading}
+        style={{ marginTop: 14 }}
       >
-        {loading ? "加载中..." : "加载预览"}
+        {loading ? "Loading..." : "加载预览"}
       </button>
     </div>
   );
