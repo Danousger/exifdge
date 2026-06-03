@@ -147,10 +147,15 @@ fn encode_value(tag_id:u16, value_str:&str, le:bool) -> (u16,Vec<u8>) {
             } else {
                 // "UNICODE\0" prefix
                 let mut b=vec![0x55,0x4E,0x49,0x43,0x4F,0x44,0x45,0x00];
-                // Encode UTF-16 using TIFF endianness: little-endian when le==true, else big-endian
+                // Write UTF-16 BOM then UTF-16 data. BOM improves interoperability when TIFF
+                // endianness and consumers disagree. Use BOM matching the chosen endianness.
                 if le {
+                    // UTF-16 LE BOM 0xFFFE
+                    b.extend_from_slice(&[0xFF,0xFE]);
                     for c in value_str.encode_utf16() { b.extend_from_slice(&c.to_le_bytes()); }
                 } else {
+                    // UTF-16 BE BOM 0xFEFF
+                    b.extend_from_slice(&[0xFE,0xFF]);
                     for c in value_str.encode_utf16() { b.extend_from_slice(&c.to_be_bytes()); }
                 }
                 (7,b)
