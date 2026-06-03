@@ -1,6 +1,5 @@
 import { useRef } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { readFile } from "@tauri-apps/plugin-fs";
 import { invoke } from "@tauri-apps/api/core";
 import { ImageFile, ExifEntry } from "../App";
 
@@ -49,8 +48,7 @@ export default function Toolbar({
       for (const path of paths) {
         const name = path.replace(/^.*[\\/]/, "");
         try {
-          // Read file bytes and convert to base64
-          const bytes = await readFile(path);
+          // Read image via Rust command (handles TIFF→PNG for preview)
           const base64 = await invoke<string>("get_preview_base64", { path });
 
           // Read EXIF from file
@@ -88,12 +86,10 @@ export default function Toolbar({
       if (!selected) return;
 
       const path = selected as string;
-      const bytes = await readFile(path);
-      const text = new TextDecoder().decode(bytes);
-      const data = JSON.parse(text);
+      const data = await invoke<any>("read_json_file", { path });
+      const entriesArray: Record<string, unknown>[] = Array.isArray(data) ? data : [data];
 
       // Expect array of EXIF objects
-      const entriesArray: Record<string, unknown>[] = Array.isArray(data) ? data : [data];
       showMsg(`📄 JSON 包含 ${entriesArray.length} 条 EXIF 记录`);
 
       if (images.length === 0) {

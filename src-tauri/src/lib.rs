@@ -593,6 +593,12 @@ fn get_preview_base64(path: String) -> Result<String, String> {
     get_preview_base64_impl(&path)
 }
 
+#[tauri::command]
+fn read_json_file(path: String) -> Result<serde_json::Value, String> {
+    let text = fs::read_to_string(&path).map_err(|e| format!("读取 JSON 文件失败: {}", e))?;
+    serde_json::from_str(&text).map_err(|e| format!("解析 JSON 失败: {}", e))
+}
+
 // ═══════════════════════════════════════════
 //  App Entry
 // ═══════════════════════════════════════════
@@ -605,6 +611,7 @@ pub fn run() {
             read_tiff_exif,
             write_tiff_exif,
             get_preview_base64,
+            read_json_file,
         ])
         .run(tauri::generate_context!())
         .expect("启动 EXIF Editor 失败");
