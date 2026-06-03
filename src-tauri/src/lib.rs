@@ -139,13 +139,8 @@ fn encode_value(tag_id:u16, value_str:&str, le:bool) -> (u16,Vec<u8>) {
             (3,wr_u16(v,le).to_vec())
         }
         0xA300 => { let v:u8=value_str.trim().parse().unwrap_or(0); (7,vec![v]) }
-        0x9286 => { // UserComment: EXIF requires 8-byte encoding prefix
-            let is_ascii=value_str.chars().all(|c|c.is_ascii());
-            let mut b=if is_ascii {
-                vec![0x41,0x53,0x43,0x49,0x49,0x00,0x00,0x00] // "ASCII\0\0\0"
-            } else {
-                vec![0x55,0x4E,0x49,0x43,0x4F,0x44,0x45,0x00] // "UNICODE\0"
-            };
+        0x9286 => { // UserComment: always ASCII prefix + UTF-8 (most compatible)
+            let mut b=vec![0x41,0x53,0x43,0x49,0x49,0x00,0x00,0x00];
             b.extend_from_slice(value_str.as_bytes()); (7,b)
         }
         _ => { let mut b=value_str.as_bytes().to_vec(); b.push(0); (2,b) } // ASCII
@@ -219,7 +214,11 @@ fn build_exif_blob(entries:&[ExifEntry], le:bool) -> Vec<u8> {
     let mut ifd0_new=Vec::new(); let mut exif_new=Vec::new(); let mut gps_new=Vec::new();
     for e in entries {
         if let Some(info)=get_tag_info(&e.tag) {
-            match info.ifd { Ifd::Ifd0=>ifd0_new.push(e), Ifd::Exif=>exif_new.push(e), Ifd::Gps=>gps_new.push(e) }
+            match info.ifd {
+                Ifd::Ifd0=>{let id=info.id;if let Some(p)=ifd0_new.iter().position(|x:&&ExifEntry|get_tag_info(&x.tag).map(|t|t.id)==Some(id)){if !e.value.is_empty(){ifd0_new[p]=e}}else{ifd0_new.push(e)}}
+                Ifd::Exif=>{let id=info.id;if let Some(p)=exif_new.iter().position(|x:&&ExifEntry|get_tag_info(&x.tag).map(|t|t.id)==Some(id)){if !e.value.is_empty(){exif_new[p]=e}}else{exif_new.push(e)}}
+                Ifd::Gps=>{let id=info.id;if let Some(p)=gps_new.iter().position(|x:&&ExifEntry|get_tag_info(&x.tag).map(|t|t.id)==Some(id)){if !e.value.is_empty(){gps_new[p]=e}}else{gps_new.push(e)}}
+            }
         }
     }
     let has_exif=!exif_new.is_empty(); let has_gps=!gps_new.is_empty();
@@ -392,7 +391,11 @@ fn write_exif_to_tiff(data:&[u8], output:&str, entries:&[ExifEntry]) -> Result<(
     let mut ifd0_new=Vec::new(); let mut exif_new=Vec::new(); let mut gps_new=Vec::new();
     for e in entries {
         if let Some(info)=get_tag_info(&e.tag) {
-            match info.ifd { Ifd::Ifd0=>ifd0_new.push(e), Ifd::Exif=>exif_new.push(e), Ifd::Gps=>gps_new.push(e) }
+            match info.ifd {
+                Ifd::Ifd0=>{let id=info.id;if let Some(p)=ifd0_new.iter().position(|x:&&ExifEntry|get_tag_info(&x.tag).map(|t|t.id)==Some(id)){if !e.value.is_empty(){ifd0_new[p]=e}}else{ifd0_new.push(e)}}
+                Ifd::Exif=>{let id=info.id;if let Some(p)=exif_new.iter().position(|x:&&ExifEntry|get_tag_info(&x.tag).map(|t|t.id)==Some(id)){if !e.value.is_empty(){exif_new[p]=e}}else{exif_new.push(e)}}
+                Ifd::Gps=>{let id=info.id;if let Some(p)=gps_new.iter().position(|x:&&ExifEntry|get_tag_info(&x.tag).map(|t|t.id)==Some(id)){if !e.value.is_empty(){gps_new[p]=e}}else{gps_new.push(e)}}
+            }
         }
     }
     let has_exif=!exif_new.is_empty(); let has_gps=!gps_new.is_empty();
