@@ -1,4 +1,5 @@
 import { useState, useCallback } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import Toolbar from "./components/Toolbar";
 import FileList from "./components/FileList";
 import ImagePreview from "./components/ImagePreview";
@@ -29,10 +30,32 @@ function App() {
   const [message, setMessage] = useState<string>("");
   const [saving, setSaving] = useState<boolean>(false);
 
-  // Split ratio between preview and exif table (percentage for preview)
+  // Split ratios: sidebar width, preview/exif split
+  const [sidebarWidth, setSidebarWidth] = useState<number>(230);
   const [splitRatio, setSplitRatio] = useState<number>(55);
 
   const selectedImage = selectedIndex >= 0 ? images[selectedIndex] : null;
+
+  // Lazy preview: only generate thumbnail on demand
+  const handleLoadPreview = useCallback(async () => {
+    if (!selectedImage || selectedImage.base64) return;
+    try {
+      const base64 = await invoke<string>("get_preview_base64", { path: selectedImage.path });
+      setImages(prev => {
+        const u = [...prev];
+        u[selectedIndex] = { ...selectedImage, base64 };
+        return u;
+      });
+    } catch (e) {
+      const msg = String(e);
+      const dims = msg.includes("|") ? msg.split("|")[1] : "";
+      setImages(prev => {
+        const u = [...prev];
+        u[selectedIndex] = { ...selectedImage, dimensions: dims || msg };
+        return u;
+      });
+    }
+  }, [selectedImage, selectedIndex]);
 
   const showMsg = useCallback((msg: string, isError = false) => {
     setMessage(msg);
@@ -98,7 +121,7 @@ function App() {
       )}
 
       <div className="main-content">
-        <div className="sidebar">
+        <div className="sidebar" style={{ width: sidebarWidth }}>
           <FileList
             images={images}
             setImages={setImages}
@@ -107,9 +130,25 @@ function App() {
           />
         </div>
 
+        <div
+          className="sidebar-resize-handle"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            const startX = e.clientX;
+            const startW = sidebarWidth;
+            const onMove = (ev: MouseEvent) => {
+              const nw = Math.max(160, Math.min(400, startW + (ev.clientX - startX)));
+              setSidebarWidth(nw);
+            };
+            const onUp = () => { document.removeEventListener("mousemove", onMove); document.removeEventListener("mouseup", onUp); };
+            document.addEventListener("mousemove", onMove);
+            document.addEventListener("mouseup", onUp);
+          }}
+        />
+
         <div className="editor-area">
           <div className="preview-pane" style={{ flex: `${splitRatio} 1 0%` }}>
-            <ImagePreview image={selectedImage} />
+            <ImagePreview image={selectedImage} onLoadPreview={handleLoadPreview} />
           </div>
 
           <div

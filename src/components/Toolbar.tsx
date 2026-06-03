@@ -17,45 +17,33 @@ interface Props {
 
 export default function Toolbar({
   images, setImages, selectedIndex, setSelectedIndex,
-  outputFolder, setOutputFolder, showMsg, saving, setSaving,
-  onSortByName,
+  outputFolder, setOutputFolder, showMsg, saving, setSaving, onSortByName,
 }: Props) {
-  // ── Import Images ──
+  // ── 导入图片（跳过缩略图生成，延迟加载）──
   const handleImportImages = async () => {
     try {
       const selected = await open({
         multiple: true,
-        filters: [{ name: "Images", extensions: ["tif", "tiff", "jpg", "jpeg", "png"] }],
+        filters: [{ name: "图片", extensions: ["tif", "tiff", "jpg", "jpeg", "png"] }],
       });
       if (!selected) return;
       const paths = Array.isArray(selected) ? selected : [selected];
       if (paths.length === 0) return;
 
-      showMsg(`Loading ${paths.length} image(s)...`);
+      showMsg(`正在导入 ${paths.length} 张图片...`);
       const newImages: ImageFileWithMatch[] = [];
 
       for (const path of paths) {
         const name = path.replace(/^.*[\\/]/, "");
         try {
-          // Try preview; TIFF returns dimensions as error "TIFF|WxH"
-          let base64 = "";
-          let dimensions = "";
-          try {
-            base64 = await invoke<string>("get_preview_base64", { path });
-          } catch (previewErr) {
-            const msg = String(previewErr);
-            if (msg.startsWith("TIFF|")) {
-              dimensions = msg.substring(5); // "8000x6000"
-            }
-          }
-
-          let exif: ExifEntry[];
+          let exif: ExifEntry[] = [];
           try { exif = await invoke<ExifEntry[]>("read_image_exif", { path }); }
-          catch { exif = []; }
+          catch { /* 无 EXIF 数据 */ }
 
-          newImages.push({ name, path, base64, exif, jsonMatchIndex: -1, dimensions });
+          // 不生成缩略图，导入后按需加载
+          newImages.push({ name, path, base64: "", exif, jsonMatchIndex: -1, dimensions: "" });
         } catch (e) {
-          showMsg(`Error: failed to read ${name} - ${e}`, true);
+          showMsg(`读取失败: ${name}`, true);
         }
       }
 
@@ -63,12 +51,12 @@ export default function Toolbar({
         const updated = [...images, ...newImages];
         setImages(updated);
         if (selectedIndex < 0) setSelectedIndex(updated.length - newImages.length);
-        showMsg(`Imported ${newImages.length} image(s)`);
+        showMsg(`已导入 ${newImages.length} 张图片`);
       }
-    } catch (e) { showMsg(`Error: import failed - ${e}`, true); }
+    } catch (e) { showMsg(`导入失败: ${e}`, true); }
   };
 
-  // ── Import JSON ──
+  // ── 导入 JSON ──
   const handleImportJson = async () => {
     try {
       const selected = await open({ multiple: false, filters: [{ name: "JSON", extensions: ["json"] }] });
@@ -76,11 +64,10 @@ export default function Toolbar({
 
       const data = await invoke<any>("read_json_file", { path: selected as string });
       const entriesArray: Record<string, unknown>[] = Array.isArray(data) ? data : [data];
-      showMsg(`JSON contains ${entriesArray.length} EXIF record(s)`);
+      showMsg(`JSON 包含 ${entriesArray.length} 条 EXIF 记录`);
 
-      if (images.length === 0) { showMsg("Load images first before importing JSON", true); return; }
+      if (images.length === 0) { showMsg("请先导入图片", true); return; }
 
-      // Match by index: JSON[0] -> image[0], etc.
       const updated = images.map((img, i) => {
         if (i >= entriesArray.length) return img;
         const jsonExif = entriesArray[i];
@@ -92,22 +79,22 @@ export default function Toolbar({
         return { ...img, exif: exifEntries, jsonMatchIndex: i };
       });
       setImages(updated);
-      showMsg(`Applied JSON to first ${Math.min(entriesArray.length, updated.length)} image(s) by index order`);
-    } catch (e) { showMsg(`Error: JSON import failed - ${e}`, true); }
+      showMsg(`已按顺序匹配到前 ${Math.min(entriesArray.length, updated.length)} 张图片`);
+    } catch (e) { showMsg(`JSON 导入失败: ${e}`, true); }
   };
 
-  // ── Output Folder ──
+  // ── 输出目录 ──
   const handleSelectOutput = async () => {
     try {
       const selected = await open({ directory: true, multiple: false });
-      if (selected) { setOutputFolder(selected as string); showMsg(`Output: ${selected}`); }
-    } catch (e) { showMsg(`Error: folder selection failed - ${e}`, true); }
+      if (selected) { setOutputFolder(selected as string); showMsg(`输出目录: ${selected}`); }
+    } catch (e) { showMsg(`选择文件夹失败: ${e}`, true); }
   };
 
-  // ── Save ──
+  // ── 保存 ──
   const handleSave = async () => {
-    if (images.length === 0) { showMsg("No images to save", true); return; }
-    if (!outputFolder) { showMsg("Select an output folder first", true); return; }
+    if (images.length === 0) { showMsg("没有可保存的图片", true); return; }
+    if (!outputFolder) { showMsg("请先选择输出目录", true); return; }
 
     setSaving(true);
     let saved = 0, failed = 0, skipped = 0;
@@ -118,11 +105,11 @@ export default function Toolbar({
       try {
         await invoke("write_image_exif", { inputPath: img.path, outputPath: outPath, entries: img.exif });
         saved++;
-      } catch (e) { failed++; showMsg(`Error: failed to save "${img.name}" - ${e}`, true); }
+      } catch (e) { failed++; showMsg(`保存失败 "${img.name}": ${e}`, true); }
     }
-    const parts = [`Saved: ${saved}`];
-    if (failed > 0) parts.push(`Failed: ${failed}`);
-    if (skipped > 0) parts.push(`Skipped (no EXIF): ${skipped}`);
+    const parts = [`成功: ${saved}`];
+    if (failed > 0) parts.push(`失败: ${failed}`);
+    if (skipped > 0) parts.push(`跳过(无EXIF): ${skipped}`);
     showMsg(parts.join("  |  "));
     setSaving(false);
   };
@@ -131,21 +118,21 @@ export default function Toolbar({
 
   return (
     <div className="toolbar">
-      <button className="btn-primary" onClick={handleImportImages}>Import Images</button>
-      <button className="btn-secondary" onClick={handleImportJson}>Import JSON</button>
-      <button className="btn-secondary" onClick={onSortByName} disabled={images.length < 2} title="Sort A-Z by filename">Sort A-Z</button>
+      <button className="btn-primary" onClick={handleImportImages}>导入图片</button>
+      <button className="btn-secondary" onClick={handleImportJson}>导入 JSON</button>
+      <button className="btn-secondary" onClick={onSortByName} disabled={images.length < 2}>排序 A-Z</button>
 
       <span className="tbl-sep" />
 
       <button className="btn-secondary" onClick={handleSelectOutput}>
-        {outputFolder ? "Output Folder" : "Select Output Folder"}
+        {outputFolder ? "输出目录" : "选择输出目录"}
       </button>
       {outputFolder && <span className="path-hint" title={outputFolder}>{outputFolder.replace(/^.*[\\/]/, "")}</span>}
 
       <span className="spacer" />
 
       <button className="btn-success" onClick={handleSave} disabled={!canSave}>
-        {saving ? "Saving..." : "Save All"}
+        {saving ? "保存中..." : "保存全部"}
       </button>
     </div>
   );

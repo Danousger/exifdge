@@ -161,6 +161,20 @@ body {
   padding: 20px 16px; color: var(--text-dim); font-size: 14px; text-align: center;
 }
 
+/* ── Sidebar resize handle ── */
+.sidebar-resize-handle {
+  width: 3px; background: transparent; cursor: col-resize; flex-shrink: 0;
+  transition: background 0.15s;
+}
+.sidebar-resize-handle:hover { background: var(--highlight); }
+
+/* ── Sidebar footer ── */
+.sidebar-footer {
+  padding: 8px 14px; font-size: 11px; color: var(--text-dim);
+  border-top: 1px solid var(--border); flex-shrink: 0; text-align: center;
+  letter-spacing: 0.3px;
+}
+
 /* ── Editor Area ── */
 .editor-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
 

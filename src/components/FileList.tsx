@@ -11,11 +11,9 @@ interface Props {
 export default function FileList({ images, setImages, selectedIndex, onSelect }: Props) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropTarget, setDropTarget] = useState<number | null>(null);
-  const [dragY, setDragY] = useState<number>(0);
   const listRef = useRef<HTMLDivElement>(null);
   const itemRects = useRef<{ top: number; bottom: number }[]>([]);
 
-  // Refresh item positions when images change
   const refreshRects = useCallback(() => {
     if (!listRef.current) return;
     const items = listRef.current.querySelectorAll(".file-item");
@@ -32,7 +30,6 @@ export default function FileList({ images, setImages, selectedIndex, onSelect }:
       const { top, bottom } = itemRects.current[i];
       if (clientY >= top && clientY <= bottom) return i;
     }
-    // Below last item
     if (itemRects.current.length > 0 && clientY > itemRects.current[itemRects.current.length - 1].bottom) {
       return itemRects.current.length;
     }
@@ -40,25 +37,20 @@ export default function FileList({ images, setImages, selectedIndex, onSelect }:
   }, []);
 
   const handlePointerDown = useCallback((e: React.PointerEvent, index: number) => {
-    e.preventDefault();
-    e.stopPropagation();
+    e.preventDefault(); e.stopPropagation();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    setDragIndex(index);
-    setDragY(e.clientY);
-    refreshRects();
+    setDragIndex(index); refreshRects();
   }, [refreshRects]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent) => {
     if (dragIndex === null) return;
-    setDragY(e.clientY);
     const target = getDropTarget(e.clientY);
     setDropTarget(target !== null && target !== dragIndex ? target : null);
   }, [dragIndex, getDropTarget]);
 
   const handlePointerUp = useCallback((e: React.PointerEvent) => {
     if (dragIndex === null) return;
-    (e.target as HTMLElement).releasePointerCapture?.(e.pointerId);
-
+    (e.target as HTMLElement).releasePointerCapture(e.pointerId);
     const target = getDropTarget(e.clientY);
     if (target !== null && target !== dragIndex && target !== dragIndex + 1) {
       setImages(prev => {
@@ -68,15 +60,12 @@ export default function FileList({ images, setImages, selectedIndex, onSelect }:
         updated.splice(insertAt, 0, moved);
         return updated;
       });
-      // Update selection
-      const insertAt = target > dragIndex ? target - 1 : target;
       if (selectedIndex === dragIndex) {
+        const insertAt = target > dragIndex ? target - 1 : target;
         onSelect(insertAt);
       }
     }
-
-    setDragIndex(null);
-    setDropTarget(null);
+    setDragIndex(null); setDropTarget(null);
   }, [dragIndex, getDropTarget, setImages, selectedIndex, onSelect]);
 
   const handleRemove = (index: number) => {
@@ -89,11 +78,11 @@ export default function FileList({ images, setImages, selectedIndex, onSelect }:
   return (
     <>
       <div className="sidebar-header">
-        <span>Images ({images.length})</span>
+        <span>图片列表 ({images.length})</span>
       </div>
       <div className="file-list" ref={listRef}>
         {images.length === 0 && (
-          <div className="file-list-empty">No images loaded</div>
+          <div className="file-list-empty">暂无图片</div>
         )}
         {images.map((img, i) => {
           const ext = img.name.split(".").pop()?.toLowerCase() || "";
@@ -111,21 +100,18 @@ export default function FileList({ images, setImages, selectedIndex, onSelect }:
                 onClick={() => onSelect(i)}
                 style={isDragging ? { opacity: 0.5 } : undefined}
               >
-                <span
-                  className="drag-handle"
+                <span className="drag-handle"
                   onPointerDown={(e) => handlePointerDown(e, i)}
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
-                  title="Drag to reorder"
-                >::</span>
+                  title="拖拽排序"
+                />
                 <span className="file-icon">{fmt}</span>
                 <span className="file-name" title={img.name}>{img.name}</span>
                 <span className={`file-badge${img.exif.length > 0 ? " matched" : ""}`}>
                   {img.exif.length || "0"}
                 </span>
-                <button
-                  className="remove-btn"
-                  title="Remove"
+                <button className="remove-btn" title="移除"
                   onClick={(e) => { e.stopPropagation(); handleRemove(i); }}
                 >x</button>
               </div>
@@ -133,6 +119,9 @@ export default function FileList({ images, setImages, selectedIndex, onSelect }:
             </div>
           );
         })}
+      </div>
+      <div className="sidebar-footer">
+        Powered by ksuhi
       </div>
     </>
   );

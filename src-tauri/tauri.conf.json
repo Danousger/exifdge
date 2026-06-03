@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri-cli/schema.json",
-  "productName": "EXIF Editor",
+  "productName": "exifdge",
   "version": "0.1.0",
   "identifier": "com.ksuhi.exif-editor",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "EXIF Editor - 胶片EXIF编辑器",
+        "title": "exifdge - 胶片EXIF编辑器",
         "width": 1400,
         "height": 850,
         "resizable": true,
