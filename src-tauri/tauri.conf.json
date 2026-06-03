@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "exifdge - 胶片EXIF编辑器",
+        "title": "exifdge",
         "width": 1400,
         "height": 850,
         "resizable": true,
