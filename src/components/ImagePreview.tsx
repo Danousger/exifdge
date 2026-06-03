@@ -1,24 +1,22 @@
-import { ImageFile } from "../App";
+import { ImageFileWithMatch } from "../App";
 
-interface Props {
-  image: ImageFile | null;
-}
+interface Props { image: ImageFileWithMatch | null }
 
 export default function ImagePreview({ image }: Props) {
   if (!image) {
     return (
       <div className="preview-placeholder">
-        📷 请导入图片以预览
-        <br />
-        <small>支持 TIFF / JPEG 格式</small>
+        <p>Select an image from the file list to preview</p>
+        <p style={{ marginTop: 8, fontSize: 11, color: "var(--text-dim)" }}>
+          Supports TIFF, JPEG, PNG
+        </p>
       </div>
     );
   }
 
   return (
     <img
-      className="preview-image"
-      src={`data:image/tiff;base64,${image.base64}`}
+      src={`data:image/png;base64,${image.base64}`}
       alt={image.name}
     />
   );

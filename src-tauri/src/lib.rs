@@ -2,617 +2,522 @@ use std::fs;
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use serde::{Deserialize, Serialize};
 
-// ═══════════════════════════════════════════
-//  Types
-// ═══════════════════════════════════════════
+// ═══════════════════════════════════════════ Types ═══════════════════════════
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ExifEntry {
-    pub tag: String,
-    pub value: String,
-}
+pub struct ExifEntry { pub tag: String, pub value: String }
 
-// ═══════════════════════════════════════════
-//  EXIF Tag Definitions
-// ═══════════════════════════════════════════
+// ═══════════════════════════════════════════ Tag map ═══════════════════════
 
 #[derive(Clone, Copy, PartialEq)]
 enum Ifd { Ifd0, Exif, Gps }
-
 struct TagInfo { id: u16, ifd: Ifd }
 
 fn get_tag_info(name: &str) -> Option<TagInfo> {
     match name {
-        "Make"                    => Some(TagInfo { id: 0x010F, ifd: Ifd::Ifd0 }),
-        "Model"                   => Some(TagInfo { id: 0x0110, ifd: Ifd::Ifd0 }),
-        "Software"                => Some(TagInfo { id: 0x0131, ifd: Ifd::Ifd0 }),
-        "ImageDescription"        => Some(TagInfo { id: 0x010E, ifd: Ifd::Ifd0 }),
-        "Description"             => Some(TagInfo { id: 0x010E, ifd: Ifd::Ifd0 }),
-        "DocumentName"            => Some(TagInfo { id: 0x010D, ifd: Ifd::Ifd0 }),
-        "ReelName"                => Some(TagInfo { id: 0x010D, ifd: Ifd::Ifd0 }),
-        "Artist"                  => Some(TagInfo { id: 0x013B, ifd: Ifd::Ifd0 }),
-        "DateTimeOriginal"        => Some(TagInfo { id: 0x9003, ifd: Ifd::Exif }),
-        "ExposureTime"            => Some(TagInfo { id: 0x829A, ifd: Ifd::Exif }),
-        "FNumber"                 => Some(TagInfo { id: 0x829D, ifd: Ifd::Exif }),
-        "ISO"                     => Some(TagInfo { id: 0x8827, ifd: Ifd::Exif }),
-        "ISOSpeed"                => Some(TagInfo { id: 0x8827, ifd: Ifd::Exif }),
-        "FocalLength"             => Some(TagInfo { id: 0x920A, ifd: Ifd::Exif }),
-        "FocalLengthIn35mmFormat" => Some(TagInfo { id: 0xA405, ifd: Ifd::Exif }),
-        "LensMake"                => Some(TagInfo { id: 0xA433, ifd: Ifd::Exif }),
-        "LensModel"               => Some(TagInfo { id: 0xA434, ifd: Ifd::Exif }),
-        "MaxApertureValue"        => Some(TagInfo { id: 0x9205, ifd: Ifd::Exif }),
-        "FileSource"              => Some(TagInfo { id: 0xA300, ifd: Ifd::Exif }),
-        "ImageUniqueID"           => Some(TagInfo { id: 0xA420, ifd: Ifd::Exif }),
-        "SensitivityType"         => Some(TagInfo { id: 0x8830, ifd: Ifd::Exif }),
-        "SpectralSensitivity"     => Some(TagInfo { id: 0x8824, ifd: Ifd::Exif }),
-        "UserComment"             => Some(TagInfo { id: 0x9286, ifd: Ifd::Exif }),
-        "Notes"                   => Some(TagInfo { id: 0x9286, ifd: Ifd::Exif }),
-        "GPSLatitudeRef"          => Some(TagInfo { id: 0x0001, ifd: Ifd::Gps }),
-        "GPSLatitude"             => Some(TagInfo { id: 0x0002, ifd: Ifd::Gps }),
-        "GPSLongitudeRef"         => Some(TagInfo { id: 0x0003, ifd: Ifd::Gps }),
-        "GPSLongitude"            => Some(TagInfo { id: 0x0004, ifd: Ifd::Gps }),
+        "Make"=>Some(TagInfo{id:0x010F,ifd:Ifd::Ifd0}), "Model"=>Some(TagInfo{id:0x0110,ifd:Ifd::Ifd0}),
+        "Software"=>Some(TagInfo{id:0x0131,ifd:Ifd::Ifd0}),
+        "ImageDescription"|"Description"=>Some(TagInfo{id:0x010E,ifd:Ifd::Ifd0}),
+        "DocumentName"|"ReelName"=>Some(TagInfo{id:0x010D,ifd:Ifd::Ifd0}),
+        "Artist"=>Some(TagInfo{id:0x013B,ifd:Ifd::Ifd0}),
+        "DateTimeOriginal"=>Some(TagInfo{id:0x9003,ifd:Ifd::Exif}),
+        "ExposureTime"=>Some(TagInfo{id:0x829A,ifd:Ifd::Exif}),
+        "FNumber"=>Some(TagInfo{id:0x829D,ifd:Ifd::Exif}),
+        "ISO"|"ISOSpeed"=>Some(TagInfo{id:0x8827,ifd:Ifd::Exif}),
+        "FocalLength"=>Some(TagInfo{id:0x920A,ifd:Ifd::Exif}),
+        "FocalLengthIn35mmFormat"=>Some(TagInfo{id:0xA405,ifd:Ifd::Exif}),
+        "LensMake"=>Some(TagInfo{id:0xA433,ifd:Ifd::Exif}),
+        "LensModel"=>Some(TagInfo{id:0xA434,ifd:Ifd::Exif}),
+        "MaxApertureValue"=>Some(TagInfo{id:0x9205,ifd:Ifd::Exif}),
+        "FileSource"=>Some(TagInfo{id:0xA300,ifd:Ifd::Exif}),
+        "ImageUniqueID"=>Some(TagInfo{id:0xA420,ifd:Ifd::Exif}),
+        "SensitivityType"=>Some(TagInfo{id:0x8830,ifd:Ifd::Exif}),
+        "SpectralSensitivity"=>Some(TagInfo{id:0x8824,ifd:Ifd::Exif}),
+        "UserComment"|"Notes"=>Some(TagInfo{id:0x9286,ifd:Ifd::Exif}),
+        "GPSLatitudeRef"=>Some(TagInfo{id:0x0001,ifd:Ifd::Gps}),
+        "GPSLatitude"=>Some(TagInfo{id:0x0002,ifd:Ifd::Gps}),
+        "GPSLongitudeRef"=>Some(TagInfo{id:0x0003,ifd:Ifd::Gps}),
+        "GPSLongitude"=>Some(TagInfo{id:0x0004,ifd:Ifd::Gps}),
         _ => None,
     }
 }
 
 fn tag_id_to_name(id: u16) -> &'static str {
     match id {
-        0x010F => "Make",           0x0110 => "Model",
-        0x0131 => "Software",       0x010E => "ImageDescription",
-        0x010D => "DocumentName",   0x013B => "Artist",
-        0x0100 => "ImageWidth",     0x0101 => "ImageLength",
-        0x0112 => "Orientation",
-        0x9003 => "DateTimeOriginal", 0x829A => "ExposureTime",
-        0x829D => "FNumber",        0x8827 => "ISO",
-        0x920A => "FocalLength",    0xA405 => "FocalLengthIn35mmFormat",
-        0xA433 => "LensMake",       0xA434 => "LensModel",
-        0x9205 => "MaxApertureValue", 0xA300 => "FileSource",
-        0xA420 => "ImageUniqueID",  0x8830 => "SensitivityType",
-        0x9286 => "UserComment",    0x8824 => "SpectralSensitivity",
-        0x0001 => "GPSLatitudeRef", 0x0002 => "GPSLatitude",
-        0x0003 => "GPSLongitudeRef", 0x0004 => "GPSLongitude",
-        _ => "",
+        0x010F=>"Make",0x0110=>"Model",0x0131=>"Software",0x010E=>"ImageDescription",
+        0x010D=>"DocumentName",0x013B=>"Artist",0x0100=>"ImageWidth",0x0101=>"ImageLength",
+        0x0112=>"Orientation",0x9003=>"DateTimeOriginal",0x829A=>"ExposureTime",
+        0x829D=>"FNumber",0x8827=>"ISO",0x920A=>"FocalLength",0xA405=>"FocalLengthIn35mmFormat",
+        0xA433=>"LensMake",0xA434=>"LensModel",0x9205=>"MaxApertureValue",
+        0xA300=>"FileSource",0xA420=>"ImageUniqueID",0x8830=>"SensitivityType",
+        0x9286=>"UserComment",0x8824=>"SpectralSensitivity",
+        0x0001=>"GPSLatitudeRef",0x0002=>"GPSLatitude",0x0003=>"GPSLongitudeRef",0x0004=>"GPSLongitude",
+        _=>"",
     }
 }
 
-// ═══════════════════════════════════════════
-//  Byte helpers
-// ═══════════════════════════════════════════
+// ═══════════════════════════════════════════ Byte helpers ══════════════════
 
-fn rd_u16(data: &[u8], le: bool) -> u16 {
-    if le { u16::from_le_bytes(data[..2].try_into().unwrap()) }
-    else  { u16::from_be_bytes(data[..2].try_into().unwrap()) }
-}
+fn rd_u16(d: &[u8], le: bool) -> u16 { if le {u16::from_le_bytes(d[..2].try_into().unwrap())} else {u16::from_be_bytes(d[..2].try_into().unwrap())} }
+fn rd_u32(d: &[u8], le: bool) -> u32 { if le {u32::from_le_bytes(d[..4].try_into().unwrap())} else {u32::from_be_bytes(d[..4].try_into().unwrap())} }
+fn wr_u16(v: u16, le: bool) -> [u8;2] { if le {v.to_le_bytes()} else {v.to_be_bytes()} }
+fn wr_u32(v: u32, le: bool) -> [u8;4] { if le {v.to_le_bytes()} else {v.to_be_bytes()} }
 
-fn rd_u32(data: &[u8], le: bool) -> u32 {
-    if le { u32::from_le_bytes(data[..4].try_into().unwrap()) }
-    else  { u32::from_be_bytes(data[..4].try_into().unwrap()) }
-}
+// ═══════════════════════════════════════════ Float→Rational ════════════════
 
-fn wr_u16(v: u16, le: bool) -> [u8; 2] {
-    if le { v.to_le_bytes() } else { v.to_be_bytes() }
-}
-
-fn wr_u32(v: u32, le: bool) -> [u8; 4] {
-    if le { v.to_le_bytes() } else { v.to_be_bytes() }
-}
-
-// ═══════════════════════════════════════════
-//  Float → Rational
-// ═══════════════════════════════════════════
-
-fn to_rational(v: f64) -> (u32, u32) {
-    if v == 0.0 { return (0, 1); }
-    if (v - v.round()).abs() < 1e-9 { return (v.round() as u32, 1); }
-    let mut best_n = 1u32;
-    let mut best_d = 1u32;
-    let mut best_e = f64::MAX;
+fn to_rational(v: f64) -> (u32,u32) {
+    if v==0.0 {return (0,1)}
+    if (v-v.round()).abs()<1e-9 {return (v.round() as u32,1)}
+    let(mut bn,mut bd,mut be)=(1u32,1u32,f64::MAX);
     for d in 1..10001u32 {
-        let n = (v * d as f64).round() as u32;
-        let e = (n as f64 / d as f64 - v).abs();
-        if e < best_e { best_e = e; best_n = n; best_d = d; if e < 1e-8 { break; } }
+        let n=(v*d as f64).round() as u32;
+        let e=(n as f64/d as f64-v).abs();
+        if e<be {be=e;bn=n;bd=d;if e<1e-8 {break}}
     }
-    (best_n, best_d)
+    (bn,bd)
 }
 
-// ═══════════════════════════════════════════
-//  GPS DMS string parsing
-//  "24deg 5' 25.54\" N" → ((24, 5, 25.54), "N")
-// ═══════════════════════════════════════════
-
-fn parse_gps_dms(s: &str) -> Option<((f64, f64, f64), String)> {
-    let s = s.trim();
-    let lower = s.to_lowercase();
-
-    let direction = if lower.contains('n') || lower.contains("north") { "N".to_string() }
-               else if lower.contains('s') || lower.contains("south") { "S".to_string() }
-               else if lower.contains('e') || lower.contains("east") { "E".to_string() }
-               else if lower.contains('w') || lower.contains("west") { "W".to_string() }
-               else { String::new() };
-
-    // Extract numeric parts
-    let mut nums: Vec<f64> = Vec::new();
-    let chars: Vec<char> = s.chars().collect();
-    let mut i = 0;
-    while i < chars.len() && nums.len() < 3 {
-        while i < chars.len() && !chars[i].is_ascii_digit() && chars[i] != '.' { i += 1; }
-        if i >= chars.len() { break; }
-        let start = i;
-        while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.') { i += 1; }
-        if i > start {
-            let num_str: String = chars[start..i].iter().collect();
-            if let Ok(v) = num_str.parse::<f64>() { nums.push(v); }
-        }
-    }
-
-    if nums.len() >= 3 {
-        Some(((nums[0], nums[1], nums[2]), direction))
-    } else {
-        None
-    }
+fn write_rational(num:u32,den:u32,le:bool) -> [u8;8] {
+    let mut b=[0u8;8];
+    let nb=wr_u32(num,le); let db=wr_u32(den,le);
+    b[..4].copy_from_slice(&nb); b[4..].copy_from_slice(&db);
+    b
 }
 
-// ═══════════════════════════════════════════
-//  Encode EXIF value → (TIFF type, bytes)
-// ═══════════════════════════════════════════
+// ═══════════════════════════════════════════ GPS parsing ═══════════════════
 
-fn encode_value(tag_id: u16, value_str: &str) -> (u16, Vec<u8>) {
+fn parse_gps_dms(s: &str) -> Option<((f64,f64,f64),String)> {
+    let s=s.trim(); let lo=s.to_lowercase();
+    let dir = if lo.contains('n')||lo.contains("north") {"N".into()}
+         else if lo.contains('s')||lo.contains("south") {"S".into()}
+         else if lo.contains('e')||lo.contains("east") {"E".into()}
+         else if lo.contains('w')||lo.contains("west") {"W".into()}
+         else {String::new()};
+    let mut nums=Vec::new(); let chars:Vec<char>=s.chars().collect();
+    let mut i=0;
+    while i<chars.len()&&nums.len()<3 {
+        while i<chars.len()&&!chars[i].is_ascii_digit()&&chars[i]!='.' {i+=1}
+        if i>=chars.len() {break}
+        let start=i;
+        while i<chars.len()&&(chars[i].is_ascii_digit()||chars[i]=='.') {i+=1}
+        if i>start {if let Ok(v)=chars[start..i].iter().collect::<String>().parse::<f64>() {nums.push(v)}}
+    }
+    if nums.len()>=3 {Some(((nums[0],nums[1],nums[2]),dir))} else {None}
+}
+
+// ═══════════════════════════════════════════ Encode value (endian-aware) ═══
+
+fn encode_value(tag_id:u16, value_str:&str, le:bool) -> (u16,Vec<u8>) {
     match tag_id {
-        // ── GPS coordinates: 3 × RATIONAL = 24 bytes ──
-        0x0002 | 0x0004 => {
-            if let Some(((deg, min, sec), _)) = parse_gps_dms(value_str) {
-                let mut b = Vec::with_capacity(24);
-                let (nd, dd) = to_rational(deg);
-                let (nm, dm) = to_rational(min);
-                let (ns, ds) = to_rational(sec);
-                b.extend_from_slice(&nd.to_le_bytes());
-                b.extend_from_slice(&dd.to_le_bytes());
-                b.extend_from_slice(&nm.to_le_bytes());
-                b.extend_from_slice(&dm.to_le_bytes());
-                b.extend_from_slice(&ns.to_le_bytes());
-                b.extend_from_slice(&ds.to_le_bytes());
-                (5, b) // RATIONAL, count=3
-            } else {
-                // Fallback: three 0/1 rationals
-                (5, vec![0u8; 24])
-            }
+        0x0002|0x0004 => { // GPS coords: 3×RATIONAL
+            if let Some(((deg,min,sec),_))=parse_gps_dms(value_str) {
+                let mut b=Vec::with_capacity(24);
+                let(nd,dd)=to_rational(deg); let(nm,dm)=to_rational(min); let(ns,ds)=to_rational(sec);
+                b.extend_from_slice(&write_rational(nd,dd,le));
+                b.extend_from_slice(&write_rational(nm,dm,le));
+                b.extend_from_slice(&write_rational(ns,ds,le));
+                (5,b)
+            } else {(5,vec![0u8;24])}
         }
-        // ── GPS ref: just the letter ──
-        0x0001 | 0x0003 => {
-            // Value is like "North" or "N" → extract first letter
-            let letter = if value_str.trim().to_lowercase().starts_with('n') { "N" }
-                    else if value_str.trim().to_lowercase().starts_with('s') { "S" }
-                    else if value_str.trim().to_lowercase().starts_with('e') { "E" }
-                    else if value_str.trim().to_lowercase().starts_with('w') { "W" }
-                    else { value_str.trim() };
-            let mut b = letter.as_bytes().to_vec();
-            b.push(0); // null terminator
-            (2, b) // ASCII
+        0x0001|0x0003 => { // GPS ref
+            let letter = if value_str.trim().to_lowercase().starts_with('n') {"N"}
+                    else if value_str.trim().to_lowercase().starts_with('s') {"S"}
+                    else if value_str.trim().to_lowercase().starts_with('e') {"E"}
+                    else if value_str.trim().to_lowercase().starts_with('w') {"W"}
+                    else {value_str.trim()};
+            let mut b=letter.as_bytes().to_vec(); b.push(0);
+            (2,b)
         }
-        // ── RATIONAL ──
-        0x829A | 0x829D | 0x920A | 0x9205 => {
-            let v: f64 = value_str.trim().parse().unwrap_or(0.0);
-            let (n, d) = to_rational(v);
-            let mut b = Vec::with_capacity(8);
-            b.extend_from_slice(&n.to_le_bytes());
-            b.extend_from_slice(&d.to_le_bytes());
-            (5, b)
+        0x829A|0x829D|0x920A|0x9205 => { // RATIONAL
+            let v:f64=value_str.trim().parse().unwrap_or(0.0);
+            let(n,d)=to_rational(v);
+            (5,write_rational(n,d,le).to_vec())
         }
-        // ── SHORT ──
-        0x8827 | 0x8830 | 0xA405 => {
-            let v: u16 = value_str.trim().parse().unwrap_or(0);
-            (3, v.to_le_bytes().to_vec())
+        0x8827|0x8830|0xA405 => { // SHORT
+            let v:u16=value_str.trim().parse().unwrap_or(0);
+            (3,wr_u16(v,le).to_vec())
         }
-        // ── UNDEFINED: FileSource (1 byte) ──
-        0xA300 => {
-            let v: u8 = value_str.trim().parse().unwrap_or(0);
-            (7, vec![v])
+        0xA300 => { let v:u8=value_str.trim().parse().unwrap_or(0); (7,vec![v]) }
+        0x9286 => { // UserComment
+            let mut b=vec![0x41,0x53,0x43,0x49,0x49,0x00,0x00,0x00];
+            b.extend_from_slice(value_str.as_bytes()); (7,b)
         }
-        // ── UNDEFINED: UserComment (with encoding prefix) ──
-        0x9286 => {
-            let mut b = vec![0x41, 0x53, 0x43, 0x49, 0x49, 0x00, 0x00, 0x00];
-            b.extend_from_slice(value_str.as_bytes());
-            (7, b)
-        }
-        // ── ASCII (default) ──
-        _ => {
-            let mut b = value_str.as_bytes().to_vec();
-            b.push(0);
-            (2, b)
-        }
+        _ => { let mut b=value_str.as_bytes().to_vec(); b.push(0); (2,b) } // ASCII
     }
 }
 
-// ═══════════════════════════════════════════
-//  TIFF IFD structures
-// ═══════════════════════════════════════════
+// ═══════════════════════════════════════════ IFD structures ═══════════════
 
-fn tiff_type_size(ftype: u16) -> u32 {
-    match ftype { 1|2|6|7 => 1, 3|8 => 2, 4|9|11 => 4, 5|10|12 => 8, _ => 1 }
-}
+fn tiff_type_size(ft:u16)->u32 { match ft {1|2|6|7=>1,3|8=>2,4|9|11=>4,5|10|12=>8,_=>1} }
+fn value_bytes(ft:u16,cnt:u32)->u32 { cnt*tiff_type_size(ft) }
 
-fn value_bytes(ftype: u16, count: u32) -> u32 { count * tiff_type_size(ftype) }
+#[derive(Clone,Debug)]
+struct IfdEntry { tag:u16, ftype:u16, count:u32, data:Vec<u8> }
 
-#[derive(Clone, Debug)]
-struct IfdEntry {
-    tag: u16,
-    ftype: u16,
-    count: u32,
-    data: Vec<u8>,
-}
-
-// ═══════════════════════════════════════════
-//  Read an IFD from TIFF binary
-// ═══════════════════════════════════════════
-
-fn read_ifd(data: &[u8], offset: usize, le: bool) -> Result<Vec<IfdEntry>, String> {
-    if offset + 2 > data.len() { return Err("IFD offset out of range".into()); }
-    let count = rd_u16(&data[offset..offset+2], le) as usize;
-    let mut entries = Vec::with_capacity(count);
-
+fn read_ifd(data:&[u8], offset:usize, le:bool) -> Result<Vec<IfdEntry>,String> {
+    if offset+2>data.len() {return Err("IFD offset out of range".into())}
+    let count=rd_u16(&data[offset..offset+2],le) as usize;
+    let mut entries=Vec::with_capacity(count);
     for i in 0..count {
-        let pos = offset + 2 + i * 12;
-        if pos + 12 > data.len() { break; }
-        let tag   = rd_u16(&data[pos..pos+2], le);
-        let ftype = rd_u16(&data[pos+2..pos+4], le);
-        let cnt   = rd_u32(&data[pos+4..pos+8], le);
-        let raw   = rd_u32(&data[pos+8..pos+12], le);
-
-        let size = value_bytes(ftype, cnt);
-        let entry_data = if size > 4 {
-            let off = raw as usize;
-            if off + size as usize <= data.len() {
-                data[off..off + size as usize].to_vec()
-            } else {
-                vec![0u8; size as usize]
-            }
-        } else {
-            wr_u32(raw, le)[..size as usize].to_vec()
-        };
-        entries.push(IfdEntry { tag, ftype, count: cnt, data: entry_data });
+        let pos=offset+2+i*12;
+        if pos+12>data.len() {break}
+        let tag=rd_u16(&data[pos..pos+2],le);
+        let ft=rd_u16(&data[pos+2..pos+4],le);
+        let cnt=rd_u32(&data[pos+4..pos+8],le);
+        let raw=rd_u32(&data[pos+8..pos+12],le);
+        let sz=value_bytes(ft,cnt);
+        let d=if sz>4 {
+            let off=raw as usize;
+            if off+sz as usize<=data.len() {data[off..off+sz as usize].to_vec()} else {vec![0u8;sz as usize]}
+        } else {wr_u32(raw,le)[..sz as usize].to_vec()};
+        entries.push(IfdEntry{tag,ftype:ft,count:cnt,data:d});
     }
     Ok(entries)
 }
 
-// ═══════════════════════════════════════════
-//  Build an IFD block (returns ifd_bytes, extra_bytes)
-//  `base` = absolute file position where this IFD starts
-// ═══════════════════════════════════════════
-
-fn build_ifd(entries: &[IfdEntry], le: bool, base: usize) -> (Vec<u8>, Vec<u8>) {
-    let count = entries.len();
-    let ifd_header_size = 2 + count * 12 + 4; // count(u16) + entries + next_ifd(u32)
-    let extra_data_start = base + ifd_header_size;
-
-    let mut ifd = Vec::with_capacity(ifd_header_size);
-    ifd.extend_from_slice(&wr_u16(count as u16, le));
-
-    let mut extra = Vec::new();
-    let mut extra_cursor = extra_data_start;
-
-    for entry in entries {
-        ifd.extend_from_slice(&wr_u16(entry.tag, le));
-        ifd.extend_from_slice(&wr_u16(entry.ftype, le));
-        ifd.extend_from_slice(&wr_u32(entry.count, le));
-
-        let size = value_bytes(entry.ftype, entry.count) as usize;
-        if size <= 4 {
-            let mut padded = [0u8; 4];
-            let copy_len = entry.data.len().min(4);
-            padded[..copy_len].copy_from_slice(&entry.data[..copy_len]);
-            ifd.extend_from_slice(&padded);
-        } else {
-            ifd.extend_from_slice(&wr_u32(extra_cursor as u32, le));
-            extra.extend_from_slice(&entry.data);
-            // word-align
-            if entry.data.len() % 2 != 0 { extra.push(0); }
-            extra_cursor += (entry.data.len() + 1) / 2 * 2;
-        }
-    }
-
-    ifd.extend_from_slice(&wr_u32(0, le)); // next IFD = 0 (end)
-    (ifd, extra)
-}
-
-// ═══════════════════════════════════════════
-//  Write EXIF to TIFF (main logic)
-// ═══════════════════════════════════════════
-
-fn write_exif_to_tiff_impl(
-    input: &str, output: &str, entries: &[ExifEntry],
-) -> Result<(), String> {
-    // 1. Read original file
-    let data = fs::read(input).map_err(|e| format!("读取文件失败: {}", e))?;
-    if data.len() < 8 { return Err("TIFF 文件太小".into()); }
-
-    let le = data[0] == 0x49; // II
-    let magic = rd_u16(&data[2..4], le);
-    if magic != 0x002A { return Err("不是有效的 TIFF 文件".into()); }
-
-    let ifd0_off = rd_u32(&data[4..8], le) as usize;
-    let existing = read_ifd(&data, ifd0_off, le)?;
-
-    // 2. Classify user entries by IFD
-    let mut ifd0_new: Vec<&ExifEntry> = Vec::new();
-    let mut exif_new: Vec<&ExifEntry> = Vec::new();
-    let mut gps_new: Vec<&ExifEntry> = Vec::new();
-
+fn build_ifd(entries:&[IfdEntry], le:bool, base:usize) -> (Vec<u8>,Vec<u8>) {
+    let count=entries.len();
+    let hdr_sz=2+count*12+4;
+    let extra_start=base+hdr_sz;
+    let mut ifd=Vec::with_capacity(hdr_sz);
+    ifd.extend_from_slice(&wr_u16(count as u16,le));
+    let mut extra=Vec::new();
+    let mut ec=extra_start;
     for e in entries {
-        if let Some(info) = get_tag_info(&e.tag) {
-            match info.ifd {
-                Ifd::Ifd0 => ifd0_new.push(e),
-                Ifd::Exif => exif_new.push(e),
-                Ifd::Gps  => gps_new.push(e),
-            }
-        }
-    }
-
-    let has_exif = !exif_new.is_empty();
-    let has_gps  = !gps_new.is_empty();
-
-    // Helper: encode ExifEntry → IfdEntry
-    let enc = |e: &&ExifEntry| {
-        let info = get_tag_info(&e.tag).unwrap();
-        let (ftype, data) = encode_value(info.id, &e.value);
-        let cnt = match ftype {
-            2 => data.len() as u32,       // ASCII: count = bytes incl null
-            5 => (data.len() / 8) as u32, // RATIONAL: pairs
-            3 => (data.len() / 2) as u32, // SHORT: 2-byte units
-            _ => data.len() as u32,
-        };
-        IfdEntry { tag: info.id, ftype, count: cnt, data }
-    };
-
-    let ifd0_enc: Vec<IfdEntry> = ifd0_new.iter().map(enc).collect();
-    let exif_enc: Vec<IfdEntry> = exif_new.iter().map(enc).collect();
-    let gps_enc: Vec<IfdEntry>  = gps_new.iter().map(enc).collect();
-
-    // 3. Calculate positions
-    // Structure appended:
-    //   [ExifIFD] [ExifIFD_extra] [GPSIFD] [GPSIFD_extra] [newIFD0] [newIFD0_extra]
-    let file_len = data.len();
-    let exif_base = file_len;
-    let (exif_ifd, exif_extra) = build_ifd(&exif_enc, le, exif_base);
-
-    let gps_base = file_len + exif_ifd.len() + exif_extra.len();
-    let (gps_ifd, gps_extra) = if has_gps {
-        build_ifd(&gps_enc, le, gps_base)
-    } else {
-        (Vec::new(), Vec::new())
-    };
-
-    let new_ifd0_base = file_len + exif_ifd.len() + exif_extra.len()
-                                 + gps_ifd.len() + gps_extra.len();
-
-    // 4. Build new IFD0: preserve ALL existing entries + merge user changes
-    let mut merged = existing.clone();
-
-    // Update/add user IFD0 entries
-    for e in &ifd0_enc {
-        if let Some(pos) = merged.iter().position(|x| x.tag == e.tag) {
-            merged[pos] = e.clone();
+        ifd.extend_from_slice(&wr_u16(e.tag,le));
+        ifd.extend_from_slice(&wr_u16(e.ftype,le));
+        ifd.extend_from_slice(&wr_u32(e.count,le));
+        let sz=value_bytes(e.ftype,e.count) as usize;
+        if sz<=4 {
+            let mut p=[0u8;4]; let cl=e.data.len().min(4);
+            p[..cl].copy_from_slice(&e.data[..cl]); ifd.extend_from_slice(&p);
         } else {
-            merged.push(e.clone());
+            ifd.extend_from_slice(&wr_u32(ec as u32,le));
+            extra.extend_from_slice(&e.data);
+            if e.data.len()%2!=0 {extra.push(0);}
+            ec+=(e.data.len()+1)/2*2;
         }
     }
+    ifd.extend_from_slice(&wr_u32(0,le)); // next IFD = 0
+    (ifd,extra)
+}
 
-    // Add/update ExifIFD pointer (tag 0x8769)
+// ═══════════════════════════════════════════ Build complete TIFF EXIF blob ═
+
+/// Build a self-contained TIFF EXIF blob (for JPEG APP1 or TIFF).
+/// Returns (tiff_header_8bytes, ifd0_block, extra_data, exif_ifd_block, exif_extra, gps_ifd_block, gps_extra)
+/// All offsets are relative to the start of the TIFF header.
+fn build_exif_blob(entries:&[ExifEntry], le:bool) -> Vec<u8> {
+    let mut ifd0_new=Vec::new(); let mut exif_new=Vec::new(); let mut gps_new=Vec::new();
+    for e in entries {
+        if let Some(info)=get_tag_info(&e.tag) {
+            match info.ifd { Ifd::Ifd0=>ifd0_new.push(e), Ifd::Exif=>exif_new.push(e), Ifd::Gps=>gps_new.push(e) }
+        }
+    }
+    let has_exif=!exif_new.is_empty(); let has_gps=!gps_new.is_empty();
+
+    let enc=|e:&&ExifEntry|{
+        let info=get_tag_info(&e.tag).unwrap();
+        let(ft,d)=encode_value(info.id,&e.value,le);
+        let cnt=match ft {2=>d.len() as u32,5=>(d.len()/8) as u32,3=>(d.len()/2) as u32,_=>d.len() as u32};
+        IfdEntry{tag:info.id,ftype:ft,count:cnt,data:d}
+    };
+    let ifd0_enc:Vec<_>=ifd0_new.iter().map(enc).collect();
+    let exif_enc:Vec<_>=exif_new.iter().map(enc).collect();
+    let gps_enc:Vec<_>=gps_new.iter().map(enc).collect();
+
+    // Lay out: TIFF header(8) + IFD0 + extra + ExifIFD + extra + GPSIFD + extra
+    let hdr_sz=8usize;
+    let ifd0_base=hdr_sz;
+    let (ifd0_blk,ifd0_ext)=build_ifd(&ifd0_enc,le,ifd0_base);
+    let exif_base=hdr_sz+ifd0_blk.len()+ifd0_ext.len();
+    let (exif_blk,exif_ext)=build_ifd(&exif_enc,le,exif_base);
+    let gps_base=hdr_sz+ifd0_blk.len()+ifd0_ext.len()+exif_blk.len()+exif_ext.len();
+    let (gps_blk,gps_ext)=build_ifd(&gps_enc,le,gps_base);
+
+    // Build merged IFD0 with ExifIFD/GPSInfo pointers
+    let mut merged=ifd0_enc.clone();
     if has_exif {
-        let ptr = IfdEntry { tag: 0x8769, ftype: 4, count: 1,
-            data: (exif_base as u32).to_le_bytes().to_vec() };
-        if let Some(pos) = merged.iter().position(|x| x.tag == 0x8769) {
-            merged[pos] = ptr;
-        } else {
-            merged.push(ptr);
-        }
+        let d=wr_u32(exif_base as u32,le).to_vec();
+        if let Some(p)=merged.iter().position(|x|x.tag==0x8769) {merged[p].data=d;merged[p].ftype=4;merged[p].count=1;}
+        else {merged.push(IfdEntry{tag:0x8769,ftype:4,count:1,data:d});}
     }
-
-    // Add/update GPSInfo pointer (tag 0x8825)
     if has_gps {
-        let ptr = IfdEntry { tag: 0x8825, ftype: 4, count: 1,
-            data: (gps_base as u32).to_le_bytes().to_vec() };
-        if let Some(pos) = merged.iter().position(|x| x.tag == 0x8825) {
-            merged[pos] = ptr;
+        let d=wr_u32(gps_base as u32,le).to_vec();
+        if let Some(p)=merged.iter().position(|x|x.tag==0x8825) {merged[p].data=d;merged[p].ftype=4;merged[p].count=1;}
+        else {merged.push(IfdEntry{tag:0x8825,ftype:4,count:1,data:d});}
+    }
+    let (ifd0_final,ifd0_final_ext)=build_ifd(&merged,le,ifd0_base);
+
+    // Build TIFF header
+    let mut hdr=Vec::with_capacity(8);
+    if le {hdr.extend_from_slice(b"II");} else {hdr.extend_from_slice(b"MM");}
+    hdr.extend_from_slice(&wr_u16(0x002A,le));
+    hdr.extend_from_slice(&wr_u32(ifd0_base as u32,le));
+
+    // Concat: header + IFD0 + extra + ExifIFD + extra + GPSIFD + extra
+    let mut out=Vec::new();
+    out.extend_from_slice(&hdr);
+    out.extend_from_slice(&ifd0_final); out.extend_from_slice(&ifd0_final_ext);
+    out.extend_from_slice(&exif_blk); out.extend_from_slice(&exif_ext);
+    out.extend_from_slice(&gps_blk); out.extend_from_slice(&gps_ext);
+    out
+}
+
+// ═══════════════════════════════════════════ Format IFD value ═════════════
+
+fn format_ifd_value(ft:u16, cnt:u32, data:&[u8], le:bool) -> String {
+    match ft {
+        2=>{let end=data.iter().position(|&b|b==0).unwrap_or(data.len());String::from_utf8_lossy(&data[..end]).into()}
+        3=>{if cnt==1&&data.len()>=2{format!("{}",rd_u16(data,le))}else{data.chunks(2).take(cnt as usize).map(|b|format!("{}",rd_u16(b,le))).collect::<Vec<_>>().join(", ")}}
+        4=>{if cnt==1&&data.len()>=4{format!("{}",rd_u32(data,le))}else{data.chunks(4).take(cnt as usize).map(|b|format!("{}",rd_u32(b,le))).collect::<Vec<_>>().join(", ")}}
+        5=>{let mut v=Vec::new();for c in data.chunks(8){if c.len()>=8{let n=rd_u32(&c[..4],le);let d=rd_u32(&c[4..],le);v.push(if d==0{"0".into()}else if d==1{format!("{}",n)}else{format!("{:.6}",n as f64/d as f64)});}}v.join(", ")}
+        7=>{if data.len()<=16{data.iter().map(|b|format!("{:02X}",b)).collect::<Vec<_>>().join(" ")}else{format!("<{} bytes>",data.len())}}
+        _=>format!("<type {}>",ft)
+    }
+}
+
+// ═══════════════════════════════════════════ Detect format ════════════════
+
+#[derive(PartialEq)]
+enum ImgFmt { Tiff, Jpeg, Unknown }
+
+fn detect_format(data:&[u8]) -> ImgFmt {
+    if data.len()<3 {return ImgFmt::Unknown}
+    if &data[..2]==b"\xFF\xD8" {return ImgFmt::Jpeg}
+    if &data[..2]==b"II"||&data[..2]==b"MM" {
+        let le=data[0]==0x49;
+        if data.len()>=4 && rd_u16(&data[2..4],le)==0x002A {return ImgFmt::Tiff}
+    }
+    ImgFmt::Unknown
+}
+
+// ═══════════════════════════════════════════ Read EXIF ════════════════════
+
+/// Read EXIF from TIFF data
+fn read_tiff_exif_from_bytes(data:&[u8]) -> Result<Vec<ExifEntry>,String> {
+    let le=data[0]==0x49;
+    if rd_u16(&data[2..4],le)!=0x002A {return Err("Bad TIFF magic".into())}
+    let ifd0_off=rd_u32(&data[4..8],le) as usize;
+    let ifd0=read_ifd(data,ifd0_off,le)?;
+    let mut r=Vec::new();
+    for e in &ifd0 {
+        let n=tag_id_to_name(e.tag);
+        if !n.is_empty()&&e.tag!=0x8769&&e.tag!=0x8825 {
+            r.push(ExifEntry{tag:n.into(),value:format_ifd_value(e.ftype,e.count,&e.data,le)});
+        }
+    }
+    if let Some(p)=ifd0.iter().find(|e|e.tag==0x8769) {
+        if p.data.len()>=4 { if let Ok(sub)=read_ifd(data,rd_u32(&p.data[..4],le) as usize,le) {
+            for e in &sub { let n=tag_id_to_name(e.tag); if !n.is_empty() {r.push(ExifEntry{tag:n.into(),value:format_ifd_value(e.ftype,e.count,&e.data,le)});} }
+        }}
+    }
+    if let Some(p)=ifd0.iter().find(|e|e.tag==0x8825) {
+        if p.data.len()>=4 { if let Ok(sub)=read_ifd(data,rd_u32(&p.data[..4],le) as usize,le) {
+            for e in &sub { let n=tag_id_to_name(e.tag); if !n.is_empty() {r.push(ExifEntry{tag:n.into(),value:format_ifd_value(e.ftype,e.count,&e.data,le)});} }
+        }}
+    }
+    Ok(r)
+}
+
+/// Read EXIF from JPEG data (scan for APP1 "Exif\0\0")
+fn read_jpeg_exif_from_bytes(data:&[u8]) -> Result<Vec<ExifEntry>,String> {
+    let mut pos=2usize; // skip SOI
+    while pos+4<=data.len() {
+        if data[pos]!=0xFF {pos+=1; continue}
+        let m=data[pos+1];
+        if m==0xE1 {
+            let len=((data[pos+2] as usize)<<8)|(data[pos+3] as usize);
+            if pos+2+len<=data.len() && len>=10 && &data[pos+4..pos+10]==b"Exif\x00\x00" {
+                return read_tiff_exif_from_bytes(&data[pos+10..pos+2+len]);
+            }
+            pos+=2+len;
+        } else if m==0xD8||m==0xD9||(m>=0xD0&&m<=0xD7)||m==0x01 {pos+=2}
+        else if m==0xDA { // SOS: scan data follows, skip to EOI
+            if let Some(eoi)=data[pos..].windows(2).position(|w|w==[0xFF,0xD9]) {pos+=eoi+2} else {break}
         } else {
-            merged.push(ptr);
+            if pos+4>data.len() {break}
+            let slen=((data[pos+2] as usize)<<8)|(data[pos+3] as usize);
+            pos+=2+if slen<2{2}else{slen};
         }
     }
+    Ok(Vec::new()) // No EXIF found
+}
 
-    let (new_ifd0, new_ifd0_extra) = build_ifd(&merged, le, new_ifd0_base);
+fn read_exif_impl(path:&str) -> Result<Vec<ExifEntry>,String> {
+    let data=fs::read(path).map_err(|e|format!("read failed: {}",e))?;
+    match detect_format(&data) {
+        ImgFmt::Tiff=>read_tiff_exif_from_bytes(&data),
+        ImgFmt::Jpeg=>read_jpeg_exif_from_bytes(&data),
+        ImgFmt::Unknown=>Err("Unsupported image format".into()),
+    }
+}
 
-    // 5. Assemble output
-    let mut out = Vec::with_capacity(data.len() + exif_ifd.len() + exif_extra.len()
-        + gps_ifd.len() + gps_extra.len() + new_ifd0.len() + new_ifd0_extra.len() + 8);
+// ═══════════════════════════════════════════ Write EXIF ═══════════════════
+
+fn write_exif_to_tiff(input:&str, output:&str, entries:&[ExifEntry]) -> Result<(),String> {
+    let data=fs::read(input).map_err(|e|format!("read: {}",e))?;
+    let le=data[0]==0x49;
+    if rd_u16(&data[2..4],le)!=0x002A {return Err("Bad TIFF".into())}
+    let ifd0_off=rd_u32(&data[4..8],le) as usize;
+    let existing=read_ifd(&data,ifd0_off,le)?;
+
+    // Build new EXIF blob and prepare new IFD0
+    let blob=build_exif_blob(entries,le);
+    // The blob has: header(8) + IFD0 + extra + ExifIFD + extra + GPSIFD + extra
+    // For TIFF we only need IFDs and extra (no header), appended at file end.
+    // But we have a full self-contained blob. Extract IFD0 and sub-IFDs.
+    // Simpler: parse blob's IFD0, add original TIFF's non-exif entries, rebuild.
+
+    let blob_le=blob[0]==0x49;
+    let b_ifd0_off=rd_u32(&blob[4..8],blob_le) as usize;
+    let blob_ifd0=read_ifd(&blob,b_ifd0_off,blob_le)?;
+
+    // Merge: take original TIFF entries (image data pointers etc), add/update from blob
+    let mut merged=existing.clone();
+    for be in &blob_ifd0 {
+        if let Some(p)=merged.iter().position(|x|x.tag==be.tag) {merged[p]=be.clone();}
+        else {merged.push(be.clone());}
+    }
+
+    let file_len=data.len();
+    // Build sub-IFDs (Exif, GPS) from blob
+    let mut exif_entries=Vec::new(); let mut gps_entries=Vec::new();
+    if let Some(ep)=blob_ifd0.iter().find(|e|e.tag==0x8769) {
+        if ep.data.len()>=4 {if let Ok(sub)=read_ifd(&blob,rd_u32(&ep.data[..4],blob_le) as usize,blob_le) {exif_entries=sub;}}
+    }
+    if let Some(gp)=blob_ifd0.iter().find(|e|e.tag==0x8825) {
+        if gp.data.len()>=4 {if let Ok(sub)=read_ifd(&blob,rd_u32(&gp.data[..4],blob_le) as usize,blob_le) {gps_entries=sub;}}
+    }
+    let has_exif=!exif_entries.is_empty(); let has_gps=!gps_entries.is_empty();
+
+    let exif_base=file_len;
+    let(exif_blk,exif_ext)=build_ifd(&exif_entries,le,exif_base);
+    let gps_base=file_len+exif_blk.len()+exif_ext.len();
+    let(gps_blk,gps_ext)=if has_gps {build_ifd(&gps_entries,le,gps_base)}else{(vec![],vec![])};
+    let nifd0_base=file_len+exif_blk.len()+exif_ext.len()+gps_blk.len()+gps_ext.len();
+
+    // Update ExifIFD/GPSInfo pointers in merged
+    if has_exif {
+        let d=(exif_base as u32).to_le_bytes().to_vec();
+        if let Some(p)=merged.iter().position(|x|x.tag==0x8769) {merged[p].data=d;merged[p].ftype=4;merged[p].count=1;}
+        else {merged.push(IfdEntry{tag:0x8769,ftype:4,count:1,data:d});}
+    }
+    if has_gps {
+        let d=(gps_base as u32).to_le_bytes().to_vec();
+        if let Some(p)=merged.iter().position(|x|x.tag==0x8825) {merged[p].data=d;merged[p].ftype=4;merged[p].count=1;}
+        else {merged.push(IfdEntry{tag:0x8825,ftype:4,count:1,data:d});}
+    }
+    let(nifd0_blk,nifd0_ext)=build_ifd(&merged,le,nifd0_base);
+
+    let mut out=Vec::with_capacity(data.len()+nifd0_blk.len()+nifd0_ext.len()+exif_blk.len()+exif_ext.len()+gps_blk.len()+gps_ext.len()+8);
     out.extend_from_slice(&data);
-    out.extend_from_slice(&exif_ifd);
-    out.extend_from_slice(&exif_extra);
-    out.extend_from_slice(&gps_ifd);
-    out.extend_from_slice(&gps_extra);
-    out.extend_from_slice(&new_ifd0);
-    out.extend_from_slice(&new_ifd0_extra);
-
-    // 6. Update header to point to new IFD0
-    let hdr_ptr = &mut out[4..8];
-    hdr_ptr.copy_from_slice(&wr_u32(new_ifd0_base as u32, le));
-
-    // 7. Write
-    fs::write(output, &out).map_err(|e| format!("写入文件失败: {}", e))?;
-    Ok(())
+    out.extend_from_slice(&exif_blk); out.extend_from_slice(&exif_ext);
+    out.extend_from_slice(&gps_blk); out.extend_from_slice(&gps_ext);
+    out.extend_from_slice(&nifd0_blk); out.extend_from_slice(&nifd0_ext);
+    out[4..8].copy_from_slice(&wr_u32(nifd0_base as u32,le));
+    fs::write(output,&out).map_err(|e|format!("write: {}",e))
 }
 
-// ═══════════════════════════════════════════
-//  Read EXIF from TIFF (native IFD parsing)
-// ═══════════════════════════════════════════
+fn write_exif_to_jpeg(input:&str, output:&str, entries:&[ExifEntry]) -> Result<(),String> {
+    let data=fs::read(input).map_err(|e|format!("read: {}",e))?;
+    // Build EXIF blob (big-endian for JPEG)
+    let exif_data=build_exif_blob(entries,false); // le=false → big-endian
+    let mut app1_payload=b"Exif\x00\x00".to_vec(); app1_payload.extend_from_slice(&exif_data);
+    let app1_len=app1_payload.len()+2;
+    if app1_len>65535 {return Err("EXIF data too large for JPEG APP1 segment".into())}
+    let app1_len_hi=((app1_len>>8)&0xFF) as u8;
+    let app1_len_lo=(app1_len&0xFF) as u8;
 
-fn format_ifd_value(ftype: u16, count: u32, data: &[u8], le: bool) -> String {
-    match ftype {
-        2 => {
-            // ASCII: remove null terminator
-            let end = data.iter().position(|&b| b == 0).unwrap_or(data.len());
-            String::from_utf8_lossy(&data[..end]).to_string()
+    let mut out=Vec::with_capacity(data.len()+app1_payload.len()+10);
+    out.push(0xFF); out.push(0xD8); // SOI
+    let mut exif_inserted=false;
+    let mut pos=2usize;
+    while pos<data.len() {
+        if pos+1>=data.len() {out.push(data[pos]); pos+=1; continue}
+        if data[pos]!=0xFF {out.push(data[pos]); pos+=1; continue}
+        let m=data[pos+1];
+        // Insert EXIF after APP0/JFIF but before DQT/SOF
+        if !exif_inserted && m!=0xD8 && m!=0xE0 && m!=0xE1 {
+            out.push(0xFF); out.push(0xE1);
+            out.push(app1_len_hi); out.push(app1_len_lo);
+            out.extend_from_slice(&app1_payload);
+            exif_inserted=true;
         }
-        3 => {
-            // SHORT (u16)
-            if count == 1 && data.len() >= 2 {
-                format!("{}", rd_u16(data, le))
-            } else {
-                let vals: Vec<String> = data.chunks(2)
-                    .take(count as usize)
-                    .map(|b| format!("{}", rd_u16(b, le)))
-                    .collect();
-                vals.join(", ")
+        if m==0xE1 {
+            let slen=if pos+4<=data.len() {((data[pos+2] as usize)<<8)|(data[pos+3] as usize)} else {0};
+            if slen>=10 && pos+4+6<=data.len() && &data[pos+4..pos+10]==b"Exif\x00\x00" {
+                pos+=2+slen; // skip old EXIF APP1
+                continue;
             }
         }
-        4 => {
-            // LONG (u32)
-            if count == 1 && data.len() >= 4 {
-                format!("{}", rd_u32(data, le))
-            } else {
-                let vals: Vec<String> = data.chunks(4)
-                    .take(count as usize)
-                    .map(|b| format!("{}", rd_u32(b, le)))
-                    .collect();
-                vals.join(", ")
-            }
+        // Copy segment
+        if m==0xD8||m==0xD9||(m>=0xD0&&m<=0xD7)||m==0x01 {out.push(0xFF);out.push(m);pos+=2}
+        else if m==0xDA { // SOS: copy verbatim to EOI
+            if let Some(eoi)=data[pos..].windows(2).position(|w|w==[0xFF,0xD9]) {
+                out.extend_from_slice(&data[pos..pos+eoi+2]); pos+=eoi+2;
+            } else {out.extend_from_slice(&data[pos..]); break}
+        } else {
+            let slen=if pos+4<=data.len() {((data[pos+2] as usize)<<8)|(data[pos+3] as usize)} else {2};
+            if pos+2+slen<=data.len() {out.extend_from_slice(&data[pos..pos+2+slen]);pos+=2+slen}
+            else {out.extend_from_slice(&data[pos..]);break}
         }
-        5 => {
-            // RATIONAL (numerator u32 / denominator u32)
-            let mut vals = Vec::new();
-            for chunk in data.chunks(8) {
-                if chunk.len() >= 8 {
-                    let num = rd_u32(&chunk[0..4], le);
-                    let den = rd_u32(&chunk[4..8], le);
-                    if den == 0 { vals.push("0".to_string()); }
-                    else if den == 1 { vals.push(format!("{}", num)); }
-                    else { vals.push(format!("{:.6}", num as f64 / den as f64)); }
-                }
-            }
-            vals.join(", ")
-        }
-        7 => {
-            // UNDEFINED: show as hex if short, otherwise length description
-            if data.len() <= 16 {
-                data.iter().map(|b| format!("{:02X}", b)).collect::<Vec<_>>().join(" ")
-            } else {
-                format!("<{} bytes>", data.len())
-            }
-        }
-        _ => {
-            format!("<type {}>", ftype)
-        }
+    }
+    if !exif_inserted {
+        out.push(0xFF); out.push(0xE1);
+        out.push(app1_len_hi); out.push(app1_len_lo);
+        out.extend_from_slice(&app1_payload);
+    }
+    fs::write(output,&out).map_err(|e|format!("write: {}",e))
+}
+
+fn write_exif_impl(input:&str, output:&str, entries:&[ExifEntry]) -> Result<(),String> {
+    let data=fs::read(input).map_err(|e|format!("read: {}",e))?;
+    match detect_format(&data) {
+        ImgFmt::Tiff=>write_exif_to_tiff(input,output,entries),
+        ImgFmt::Jpeg=>write_exif_to_jpeg(input,output,entries),
+        ImgFmt::Unknown=>Err("Unsupported image format".into()),
     }
 }
 
-fn read_tiff_exif_impl(path: &str) -> Result<Vec<ExifEntry>, String> {
-    let data = fs::read(path).map_err(|e| format!("读取文件失败: {}", e))?;
-    if data.len() < 8 { return Err("TIFF 文件太小".into()); }
+// ═══════════════════════════════════════════ Preview ═══════════════════════
 
-    let le = data[0] == 0x49;
-    let magic = rd_u16(&data[2..4], le);
-    if magic != 0x002A { return Err("不是有效的 TIFF 文件".into()); }
-
-    let ifd0_off = rd_u32(&data[4..8], le) as usize;
-    let ifd0 = read_ifd(&data, ifd0_off, le)?;
-
-    let mut result = Vec::new();
-
-    // 1. Collect tags from IFD0
-    for entry in &ifd0 {
-        let name = tag_id_to_name(entry.tag);
-        if !name.is_empty() && entry.tag != 0x8769 && entry.tag != 0x8825 {
-            let value = format_ifd_value(entry.ftype, entry.count, &entry.data, le);
-            result.push(ExifEntry { tag: name.to_string(), value });
-        }
-    }
-
-    // 2. Follow ExifIFD pointer (tag 0x8769)
-    if let Some(exif_ptr) = ifd0.iter().find(|e| e.tag == 0x8769) {
-        if exif_ptr.data.len() >= 4 {
-            let offset = rd_u32(&exif_ptr.data[..4], le) as usize;
-            if let Ok(exif_ifd) = read_ifd(&data, offset, le) {
-                for entry in &exif_ifd {
-                    let name = tag_id_to_name(entry.tag);
-                    if !name.is_empty() {
-                        let value = format_ifd_value(entry.ftype, entry.count, &entry.data, le);
-                        result.push(ExifEntry { tag: name.to_string(), value });
-                    }
-                }
-            }
-        }
-    }
-
-    // 3. Follow GPSInfo pointer (tag 0x8825)
-    if let Some(gps_ptr) = ifd0.iter().find(|e| e.tag == 0x8825) {
-        if gps_ptr.data.len() >= 4 {
-            let offset = rd_u32(&gps_ptr.data[..4], le) as usize;
-            if let Ok(gps_ifd) = read_ifd(&data, offset, le) {
-                for entry in &gps_ifd {
-                    let name = tag_id_to_name(entry.tag);
-                    if !name.is_empty() {
-                        let value = format_ifd_value(entry.ftype, entry.count, &entry.data, le);
-                        result.push(ExifEntry { tag: name.to_string(), value });
-                    }
-                }
-            }
-        }
-    }
-
-    Ok(result)
-}
-
-// ═══════════════════════════════════════════
-//  Preview: TIFF → PNG → base64
-// ═══════════════════════════════════════════
-
-fn get_preview_base64_impl(path: &str) -> Result<String, String> {
-    let img = image::open(path).map_err(|e| format!("解码图片失败: {}", e))?;
-    // Resize to reasonable preview
-    let img = img.resize(1200, 900, image::imageops::FilterType::Lanczos3);
-    let mut buf = Vec::new();
-    img.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png)
-        .map_err(|e| format!("PNG 编码失败: {}", e))?;
+fn get_preview_base64_impl(path:&str) -> Result<String,String> {
+    let img=image::open(path).map_err(|e|format!("decode: {}",e))?;
+    let img=img.resize(1200,900,image::imageops::FilterType::Lanczos3);
+    let mut buf=Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut buf),image::ImageFormat::Png).map_err(|e|format!("PNG: {}",e))?;
     Ok(BASE64.encode(&buf))
 }
 
-// ═══════════════════════════════════════════
-//  Tauri Commands
-// ═══════════════════════════════════════════
+// ═══════════════════════════════════════════ Commands ══════════════════════
 
 #[tauri::command]
-fn read_tiff_exif(path: String) -> Result<Vec<ExifEntry>, String> {
-    read_tiff_exif_impl(&path)
+fn read_image_exif(path:String) -> Result<Vec<ExifEntry>,String> { read_exif_impl(&path) }
+
+#[tauri::command]
+fn write_image_exif(input_path:String, output_path:String, entries:Vec<ExifEntry>) -> Result<(),String> {
+    write_exif_impl(&input_path,&output_path,&entries)
 }
 
 #[tauri::command]
-fn write_tiff_exif(input_path: String, output_path: String, entries: Vec<ExifEntry>) -> Result<(), String> {
-    write_exif_to_tiff_impl(&input_path, &output_path, &entries)
-}
+fn get_preview_base64(path:String) -> Result<String,String> { get_preview_base64_impl(&path) }
 
 #[tauri::command]
-fn get_preview_base64(path: String) -> Result<String, String> {
-    get_preview_base64_impl(&path)
+fn read_json_file(path:String) -> Result<serde_json::Value,String> {
+    let text=fs::read_to_string(&path).map_err(|e|format!("read JSON: {}",e))?;
+    serde_json::from_str(&text).map_err(|e|format!("parse JSON: {}",e))
 }
 
-#[tauri::command]
-fn read_json_file(path: String) -> Result<serde_json::Value, String> {
-    let text = fs::read_to_string(&path).map_err(|e| format!("读取 JSON 文件失败: {}", e))?;
-    serde_json::from_str(&text).map_err(|e| format!("解析 JSON 失败: {}", e))
-}
-
-// ═══════════════════════════════════════════
-//  App Entry
-// ═══════════════════════════════════════════
+// ═══════════════════════════════════════════ App ═══════════════════════════
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
-            read_tiff_exif,
-            write_tiff_exif,
-            get_preview_base64,
-            read_json_file,
+            read_image_exif, write_image_exif, get_preview_base64, read_json_file,
         ])
         .run(tauri::generate_context!())
-        .expect("启动 EXIF Editor 失败");
+        .expect("EXIF Editor start failed");
 }

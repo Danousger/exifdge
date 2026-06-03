@@ -1,7 +1,7 @@
-import { ImageFile, ExifEntry } from "../App";
+import { ImageFileWithMatch, ExifEntry } from "../App";
 
 interface Props {
-  image: ImageFile | null;
+  image: ImageFileWithMatch | null;
   onEdit: (index: number, field: "tag" | "value", val: string) => void;
   onDelete: (index: number) => void;
   onAdd: () => void;
@@ -11,10 +11,8 @@ export default function ExifTable({ image, onEdit, onDelete, onAdd }: Props) {
   if (!image) {
     return (
       <>
-        <h3>📋 EXIF 数据</h3>
-        <div className="table-scroll" style={{ padding: 20, color: "var(--text-dim)", fontSize: 13 }}>
-          请先导入图片
-        </div>
+        <h3>EXIF Data</h3>
+        <div className="exif-empty">Select an image to view or edit its EXIF metadata</div>
       </>
     );
   }
@@ -22,12 +20,12 @@ export default function ExifTable({ image, onEdit, onDelete, onAdd }: Props) {
   if (image.exif.length === 0) {
     return (
       <>
-        <h3>📋 EXIF 数据 — {image.name}</h3>
-        <div className="table-scroll" style={{ padding: 20, color: "var(--text-dim)", fontSize: 13 }}>
-          该图片没有 EXIF 数据。请导入 JSON 或手动添加。
+        <h3>EXIF Data &mdash; {image.name}</h3>
+        <div className="exif-empty">
+          No EXIF data for this image. Import a JSON file or add tags manually.
         </div>
-        <div className="table-actions">
-          <button onClick={onAdd}>＋ 添加行</button>
+        <div className="table-footer">
+          <button onClick={onAdd}>+ Add Tag</button>
         </div>
       </>
     );
@@ -35,14 +33,14 @@ export default function ExifTable({ image, onEdit, onDelete, onAdd }: Props) {
 
   return (
     <>
-      <h3>📋 EXIF 数据 — {image.name}（{image.exif.length} 项）</h3>
+      <h3>EXIF Data &mdash; {image.name} ({image.exif.length} tags)</h3>
       <div className="table-scroll">
         <table className="exif-table">
           <thead>
             <tr>
-              <th style={{ width: "35%" }}>标签</th>
-              <th style={{ width: "50%" }}>值</th>
-              <th style={{ width: "15%" }}>操作</th>
+              <th className="col-tag">Tag</th>
+              <th className="col-val">Value</th>
+              <th className="col-act"></th>
             </tr>
           </thead>
           <tbody>
@@ -53,7 +51,7 @@ export default function ExifTable({ image, onEdit, onDelete, onAdd }: Props) {
                     type="text"
                     value={entry.tag}
                     onChange={(e) => onEdit(i, "tag", e.target.value)}
-                    placeholder="标签名"
+                    placeholder="Tag name"
                   />
                 </td>
                 <td>
@@ -61,21 +59,19 @@ export default function ExifTable({ image, onEdit, onDelete, onAdd }: Props) {
                     type="text"
                     value={entry.value}
                     onChange={(e) => onEdit(i, "value", e.target.value)}
-                    placeholder="值"
+                    placeholder="Value"
                   />
                 </td>
-                <td>
-                  <button className="del-btn" onClick={() => onDelete(i)}>
-                    ✕
-                  </button>
+                <td style={{ textAlign: "center" }}>
+                  <button className="row-action" onClick={() => onDelete(i)} title="Remove tag">x</button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <div className="table-actions">
-        <button onClick={onAdd}>＋ 添加行</button>
+      <div className="table-footer">
+        <button onClick={onAdd}>+ Add Tag</button>
       </div>
     </>
   );

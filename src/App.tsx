@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import Toolbar from "./components/Toolbar";
+import FileList from "./components/FileList";
 import ImagePreview from "./components/ImagePreview";
 import ExifTable from "./components/ExifTable";
 
@@ -15,48 +16,56 @@ export interface ImageFile {
   exif: ExifEntry[];
 }
 
+/** Which JSON entry (by index in the JSON array) is assigned to this image, or -1 if none */
+export interface ImageFileWithMatch extends ImageFile {
+  jsonMatchIndex: number;
+}
+
 function App() {
-  const [images, setImages] = useState<ImageFile[]>([]);
+  const [images, setImages] = useState<ImageFileWithMatch[]>([]);
   const [selectedIndex, setSelectedIndex] = useState<number>(-1);
   const [outputFolder, setOutputFolder] = useState<string>("");
   const [message, setMessage] = useState<string>("");
   const [saving, setSaving] = useState<boolean>(false);
 
+  // Split ratio between preview and exif table (percentage for preview)
+  const [splitRatio, setSplitRatio] = useState<number>(55);
+
   const selectedImage = selectedIndex >= 0 ? images[selectedIndex] : null;
 
-  const showMsg = (msg: string, isError = false) => {
+  const showMsg = useCallback((msg: string, isError = false) => {
     setMessage(msg);
-    if (!isError) {
-      setTimeout(() => setMessage(""), 3000);
-    }
-  };
+    if (!isError) setTimeout(() => setMessage(""), 3500);
+  }, []);
 
-  const handleExifChange = (index: number, field: "tag" | "value", newValue: string) => {
+  const handleExifChange = useCallback((index: number, field: "tag" | "value", newValue: string) => {
     if (!selectedImage) return;
-    const updated = [...images];
-    const newExif = [...selectedImage.exif];
-    newExif[index] = { ...newExif[index], [field]: newValue };
-    updated[selectedIndex] = { ...selectedImage, exif: newExif };
-    setImages(updated);
-  };
+    setImages(prev => {
+      const u = [...prev];
+      const newExif = [...selectedImage.exif];
+      newExif[index] = { ...newExif[index], [field]: newValue };
+      u[selectedIndex] = { ...selectedImage, exif: newExif };
+      return u;
+    });
+  }, [selectedImage, selectedIndex]);
 
-  const handleDeleteExifRow = (index: number) => {
+  const handleDeleteExifRow = useCallback((index: number) => {
     if (!selectedImage) return;
-    const updated = [...images];
-    const newExif = selectedImage.exif.filter((_, i) => i !== index);
-    updated[selectedIndex] = { ...selectedImage, exif: newExif };
-    setImages(updated);
-  };
+    setImages(prev => {
+      const u = [...prev];
+      u[selectedIndex] = { ...selectedImage, exif: selectedImage.exif.filter((_, i) => i !== index) };
+      return u;
+    });
+  }, [selectedImage, selectedIndex]);
 
-  const handleAddExifRow = () => {
+  const handleAddExifRow = useCallback(() => {
     if (!selectedImage) return;
-    const updated = [...images];
-    updated[selectedIndex] = {
-      ...selectedImage,
-      exif: [...selectedImage.exif, { tag: "", value: "" }],
-    };
-    setImages(updated);
-  };
+    setImages(prev => {
+      const u = [...prev];
+      u[selectedIndex] = { ...selectedImage, exif: [...selectedImage.exif, { tag: "", value: "" }] };
+      return u;
+    });
+  }, [selectedImage, selectedIndex]);
 
   return (
     <div className="app">
@@ -73,22 +82,53 @@ function App() {
       />
 
       {message && (
-        <div className={`message ${message.includes("❌") || message.includes("失败") ? "error" : "success"}`}>
+        <div className={`app-message ${message.includes("failed") || message.includes("error") || message.includes("Error") ? "msg-error" : "msg-info"}`}>
           {message}
         </div>
       )}
 
       <div className="main-content">
-        <div className="left-panel">
-          <ImagePreview image={selectedImage} />
-        </div>
-        <div className="right-panel">
-          <ExifTable
-            image={selectedImage}
-            onEdit={handleExifChange}
-            onDelete={handleDeleteExifRow}
-            onAdd={handleAddExifRow}
+        <div className="sidebar">
+          <FileList
+            images={images}
+            setImages={setImages}
+            selectedIndex={selectedIndex}
+            onSelect={setSelectedIndex}
           />
+        </div>
+
+        <div className="editor-area">
+          <div className="preview-pane" style={{ flex: `${splitRatio} 1 0%` }}>
+            <ImagePreview image={selectedImage} />
+          </div>
+
+          <div
+            className="resize-handle"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              const editorEl = (e.target as HTMLElement).parentElement!;
+              const startY = e.clientY;
+              const startRatio = splitRatio;
+              const onMove = (ev: MouseEvent) => {
+                const dy = ev.clientY - startY;
+                const h = editorEl.clientHeight;
+                const newRatio = Math.max(20, Math.min(80, startRatio + (dy / h) * 100));
+                setSplitRatio(newRatio);
+              };
+              const onUp = () => { document.removeEventListener("mousemove", onMove); document.removeEventListener("mouseup", onUp); };
+              document.addEventListener("mousemove", onMove);
+              document.addEventListener("mouseup", onUp);
+            }}
+          />
+
+          <div className="exif-pane" style={{ flex: `${100 - splitRatio} 1 0%` }}>
+            <ExifTable
+              image={selectedImage}
+              onEdit={handleExifChange}
+              onDelete={handleDeleteExifRow}
+              onAdd={handleAddExifRow}
+            />
+          </div>
         </div>
       </div>
     </div>
