@@ -68,6 +68,29 @@ function App() {
     });
   }, [selectedImage, selectedIndex]);
 
+  const handleSortByName = useCallback(() => {
+    setImages(prev => {
+      const sorted = [...prev].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      return sorted;
+    });
+    setSelectedIndex(-1);
+  }, []);
+
+  const handleMoveImage = useCallback((index: number, direction: -1 | 1) => {
+    setImages(prev => {
+      const target = index + direction;
+      if (target < 0 || target >= prev.length) return prev;
+      const u = [...prev];
+      [u[index], u[target]] = [u[target], u[index]];
+      return u;
+    });
+    setSelectedIndex(prev => {
+      const target = prev + direction;
+      if (target < 0 || target >= images.length) return prev;
+      return target;
+    });
+  }, [images.length]);
+
   return (
     <div className="app">
       <Toolbar
@@ -80,6 +103,7 @@ function App() {
         showMsg={showMsg}
         saving={saving}
         setSaving={setSaving}
+        onSortByName={handleSortByName}
       />
 
       {message && (
@@ -95,6 +119,7 @@ function App() {
             setImages={setImages}
             selectedIndex={selectedIndex}
             onSelect={setSelectedIndex}
+            onMove={handleMoveImage}
           />
         </div>
 

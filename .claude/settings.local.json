@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cargo build *)",
+      "Bash(npx tsc *)",
+      "Bash(npm run *)",
+      "Bash(git -C /c/Users/ksuhi/Desktop/exif-editor add -A)",
+      "Bash(git -C /c/Users/ksuhi/Desktop/exif-editor commit -m 'feat: thumbnails + image sorting + mixed format support *)",
+      "Bash(git -C /c/Users/ksuhi/Desktop/exif-editor push)"
+    ]
+  }
+}

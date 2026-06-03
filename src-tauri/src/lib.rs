@@ -1,4 +1,6 @@
 use std::fs;
+use std::io::Cursor;
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use serde::{Deserialize, Serialize};
 
 // ═══════════════════════════════════════════ Types ═══════════════════════════
@@ -493,36 +495,88 @@ fn get_tiff_dimensions(data:&[u8]) -> Option<(u32,u32)> {
     Some((width.max(1),height.max(1)))
 }
 
-// ═══════════════════════════════════════════ Preview (dimensions only) ═════
+// ═══════════════════════════════════════════ Thumbnail generation ═════════
 
 fn get_preview_impl(path:&str) -> Result<String,String> {
     let ext=std::path::Path::new(path).extension().and_then(|e|e.to_str()).unwrap_or("").to_lowercase();
     let data=fs::read(path).map_err(|e|format!("read: {}",e))?;
-
-    if ext=="tif"||ext=="tiff" {
-        match get_tiff_dimensions(&data) {
-            Some((w,h)) => Err(format!("TIFF|{}x{}",w,h)),
-            None => Err("TIFF|?".into()),
+    let dims = if ext=="tif"||ext=="tiff" {get_tiff_dimensions(&data)}
+               else if ext=="jpg"||ext=="jpeg" {get_jpeg_dimensions(&data)}
+               else {None};
+    // Try thumbnail; fallback to dimensions on failure
+    match make_thumbnail(&data,&ext) {
+        Ok(b64) => Ok(b64),
+        Err(e) => {
+            match dims {
+                Some((w,h)) => Err(format!("{}|{}x{}", e, w, h)),
+                None => Err(format!("{}|?", e)),
+            }
         }
-    } else if ext=="jpg"||ext=="jpeg" {
-        // Quick JPEG dimensions from SOF marker
-        match get_jpeg_dimensions(&data) {
-            Some((w,h)) => Err(format!("JPEG|{}x{}",w,h)),
-            None => Err("JPEG|?".into()),
-        }
-    } else {
-        Err("no preview".into())
     }
 }
 
-/// Quick JPEG dimension parse (reads SOF0/SOF2 marker, doesn't decode pixels)
+fn make_thumbnail(data:&[u8], ext:&str) -> Result<String,String> {
+    match ext {
+        "jpg"|"jpeg"|"png" => make_raster_thumb(data),
+        "tif"|"tiff" => make_tiff_thumb(data),
+        _ => Err("unsupported".into()),
+    }
+}
+
+/// JPEG/PNG: decode with image crate (jpeg+png features only, no heavy deps)
+fn make_raster_thumb(data:&[u8]) -> Result<String,String> {
+    let img=image::load_from_memory(data).map_err(|e|format!("decode: {}",e))?;
+    encode_thumb(img)
+}
+
+/// TIFF: decode with tiff crate (handles 8/16-bit RGB/RGBA)
+fn make_tiff_thumb(data:&[u8]) -> Result<String,String> {
+    let mut dec=tiff::decoder::Decoder::new(Cursor::new(data)).map_err(|e|format!("tiff: {}",e))?;
+    let(w,h)=dec.dimensions().map_err(|e|format!("dims: {}",e))?;
+    let img_data=dec.read_image().map_err(|e|format!("read: {}",e))?;
+
+    let rgba:Vec<u8>=match img_data {
+        tiff::decoder::DecodingResult::U8(d)=> {
+            match dec.colortype().map_err(|e|format!("color: {}",e))? {
+                tiff::ColorType::RGB(8)=> {
+                    let mut out=Vec::with_capacity(d.len()/3*4);
+                    for c in d.chunks(3) {out.extend_from_slice(&[c[0],c[1],c[2],255]);}
+                    out
+                }
+                tiff::ColorType::RGBA(8)=> d,
+                _ => return Err("unsupported color".into()),
+            }
+        }
+        tiff::decoder::DecodingResult::U16(d)=> {
+            let mut out=Vec::with_capacity(d.len()/3*4);
+            for c in d.chunks(3) {out.push((c[0]>>8)as u8);out.push((c[1]>>8)as u8);out.push((c[2]>>8)as u8);out.push(255);}
+            out
+        }
+        _ => return Err("unsupported depth".into()),
+    };
+
+    let img=image::RgbaImage::from_raw(w,h,rgba).ok_or("bad rgba")?;
+    encode_thumb(image::DynamicImage::ImageRgba8(img))
+}
+
+fn encode_thumb(img:image::DynamicImage) -> Result<String,String> {
+    let(w,h)=(img.width(),img.height());
+    let max=400u32;
+    let(tw,th)=if w>h {(max,(max*h/w).max(1))} else {((max*w/h).max(1),max)};
+    let img=img.resize_exact(tw,th,image::imageops::FilterType::Nearest);
+    let mut buf=Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut buf),image::ImageFormat::Png)
+        .map_err(|e|format!("PNG: {}",e))?;
+    Ok(BASE64.encode(&buf))
+}
+
+/// Quick JPEG dimensions from SOF marker (no decode)
 fn get_jpeg_dimensions(data:&[u8]) -> Option<(u32,u32)> {
     let mut pos=2usize;
     while pos+8<data.len() {
         if data[pos]!=0xFF {pos+=1; continue}
         let m=data[pos+1];
         if m==0xC0||m==0xC2 {
-            // SOF0/SOF2: after marker + length(2) + precision(1) = 3 bytes, then height(2) + width(2)
             if pos+9<data.len() {
                 let h=((data[pos+5] as u32)<<8)|(data[pos+6] as u32);
                 let w=((data[pos+7] as u32)<<8)|(data[pos+8] as u32);
@@ -530,7 +584,7 @@ fn get_jpeg_dimensions(data:&[u8]) -> Option<(u32,u32)> {
             }
         }
         if m==0xD8||m==0xD9||(m>=0xD0&&m<=0xD7) {pos+=2; continue}
-        if m==0xDA {break} // SOS: image data starts
+        if m==0xDA {break}
         let slen=if pos+4<=data.len() {((data[pos+2] as usize)<<8)|(data[pos+3] as usize)} else {2};
         pos+=2+if slen<2{2}else{slen};
     }

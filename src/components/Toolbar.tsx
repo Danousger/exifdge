@@ -12,11 +12,13 @@ interface Props {
   showMsg: (m: string, err?: boolean) => void;
   saving: boolean;
   setSaving: (v: boolean) => void;
+  onSortByName: () => void;
 }
 
 export default function Toolbar({
   images, setImages, selectedIndex, setSelectedIndex,
   outputFolder, setOutputFolder, showMsg, saving, setSaving,
+  onSortByName,
 }: Props) {
   // ── Import Images ──
   const handleImportImages = async () => {
@@ -131,6 +133,7 @@ export default function Toolbar({
     <div className="toolbar">
       <button className="btn-primary" onClick={handleImportImages}>Import Images</button>
       <button className="btn-secondary" onClick={handleImportJson}>Import JSON</button>
+      <button className="btn-secondary" onClick={onSortByName} disabled={images.length < 2} title="Sort A-Z by filename">Sort A-Z</button>
 
       <span className="tbl-sep" />
 
