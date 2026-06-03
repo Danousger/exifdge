@@ -139,8 +139,13 @@ fn encode_value(tag_id:u16, value_str:&str, le:bool) -> (u16,Vec<u8>) {
             (3,wr_u16(v,le).to_vec())
         }
         0xA300 => { let v:u8=value_str.trim().parse().unwrap_or(0); (7,vec![v]) }
-        0x9286 => { // UserComment
-            let mut b=vec![0x41,0x53,0x43,0x49,0x49,0x00,0x00,0x00];
+        0x9286 => { // UserComment: EXIF requires 8-byte encoding prefix
+            let is_ascii=value_str.chars().all(|c|c.is_ascii());
+            let mut b=if is_ascii {
+                vec![0x41,0x53,0x43,0x49,0x49,0x00,0x00,0x00] // "ASCII\0\0\0"
+            } else {
+                vec![0x55,0x4E,0x49,0x43,0x4F,0x44,0x45,0x00] // "UNICODE\0"
+            };
             b.extend_from_slice(value_str.as_bytes()); (7,b)
         }
         _ => { let mut b=value_str.as_bytes().to_vec(); b.push(0); (2,b) } // ASCII
@@ -280,6 +285,14 @@ fn build_exif_blob(entries:&[ExifEntry], le:bool) -> Vec<u8> {
 
 // ═══════════════════════════════════════════ Format IFD value ═════════════
 
+fn fmt_val(tag:u16, ft:u16, cnt:u32, data:&[u8], le:bool) -> String {
+    // UserComment: strip 8-byte encoding prefix
+    if tag==0x9286 && data.len()>8 {
+        return String::from_utf8_lossy(&data[8..]).to_string();
+    }
+    format_ifd_value(ft,cnt,data,le)
+}
+
 fn format_ifd_value(ft:u16, cnt:u32, data:&[u8], le:bool) -> String {
     match ft {
         2=>{let end=data.iter().position(|&b|b==0).unwrap_or(data.len());String::from_utf8_lossy(&data[..end]).into()}
@@ -318,17 +331,17 @@ fn read_tiff_exif_from_bytes(data:&[u8]) -> Result<Vec<ExifEntry>,String> {
     for e in &ifd0 {
         let n=tag_id_to_name(e.tag);
         if !n.is_empty()&&e.tag!=0x8769&&e.tag!=0x8825 {
-            r.push(ExifEntry{tag:n.into(),value:format_ifd_value(e.ftype,e.count,&e.data,le)});
+            r.push(ExifEntry{tag:n.into(),value:fmt_val(e.tag,e.ftype,e.count,&e.data,le)});
         }
     }
     if let Some(p)=ifd0.iter().find(|e|e.tag==0x8769) {
         if p.data.len()>=4 { if let Ok(sub)=read_ifd(data,rd_u32(&p.data[..4],le) as usize,le) {
-            for e in &sub { let n=tag_id_to_name(e.tag); if !n.is_empty() {r.push(ExifEntry{tag:n.into(),value:format_ifd_value(e.ftype,e.count,&e.data,le)});} }
+            for e in &sub { let n=tag_id_to_name(e.tag); if !n.is_empty() {r.push(ExifEntry{tag:n.into(),value:fmt_val(e.tag,e.ftype,e.count,&e.data,le)});} }
         }}
     }
     if let Some(p)=ifd0.iter().find(|e|e.tag==0x8825) {
         if p.data.len()>=4 { if let Ok(sub)=read_ifd(data,rd_u32(&p.data[..4],le) as usize,le) {
-            for e in &sub { let n=tag_id_to_name(e.tag); if !n.is_empty() {r.push(ExifEntry{tag:n.into(),value:format_ifd_value(e.ftype,e.count,&e.data,le)});} }
+            for e in &sub { let n=tag_id_to_name(e.tag); if !n.is_empty() {r.push(ExifEntry{tag:n.into(),value:fmt_val(e.tag,e.ftype,e.count,&e.data,le)});} }
         }}
     }
     Ok(r)
