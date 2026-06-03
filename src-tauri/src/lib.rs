@@ -306,8 +306,13 @@ fn fmt_val(tag:u16, ft:u16, cnt:u32, data:&[u8], le:bool) -> String {
     if tag==0x9286 && data.len()>8 {
         let prefix=&data[..8];
         return if prefix==b"UNICODE\0" {
-            let u16s:Vec<u16>=data[8..].chunks(2).filter(|c|c.len()==2)
-                .map(|c| if le { u16::from_le_bytes([c[0],c[1]]) } else { u16::from_be_bytes([c[0],c[1]]) })
+            let body=&data[8..];
+            // If BOM present, use it to determine endianness and skip BOM
+            let (start_le, off) = if body.len()>=2 && body[0]==0xFF && body[1]==0xFE { (true,2usize) }
+                                   else if body.len()>=2 && body[0]==0xFE && body[1]==0xFF { (false,2usize) }
+                                   else { (le,0usize) };
+            let u16s:Vec<u16> = body[off..].chunks(2).filter(|c|c.len()==2)
+                .map(|c| if start_le { u16::from_le_bytes([c[0],c[1]]) } else { u16::from_be_bytes([c[0],c[1]]) })
                 .collect();
             String::from_utf16_lossy(&u16s).trim_end_matches('\0').to_string()
         } else {
