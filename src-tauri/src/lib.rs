@@ -155,7 +155,9 @@ struct IfdEntry { tag:u16, ftype:u16, count:u32, data:Vec<u8> }
 
 fn read_ifd(data:&[u8], offset:usize, le:bool) -> Result<Vec<IfdEntry>,String> {
     if offset+2>data.len() {return Err("IFD offset out of range".into())}
-    let count=rd_u16(&data[offset..offset+2],le) as usize;
+    let raw_count=rd_u16(&data[offset..offset+2],le) as usize;
+    if raw_count>256 {return Err(format!("IFD entries {} > limit 256",raw_count))}
+    let count=raw_count;
     let mut entries=Vec::with_capacity(count);
     for i in 0..count {
         let pos=offset+2+i*12;
@@ -164,10 +166,10 @@ fn read_ifd(data:&[u8], offset:usize, le:bool) -> Result<Vec<IfdEntry>,String> {
         let ft=rd_u16(&data[pos+2..pos+4],le);
         let cnt=rd_u32(&data[pos+4..pos+8],le);
         let raw=rd_u32(&data[pos+8..pos+12],le);
-        let sz=value_bytes(ft,cnt);
+        let sz=(value_bytes(ft,cnt) as usize).min(10_000_000);
         let d=if sz>4 {
             let off=raw as usize;
-            if off+sz as usize<=data.len() {data[off..off+sz as usize].to_vec()} else {vec![0u8;sz as usize]}
+            if off+(sz as usize)<=data.len() {data[off..off+sz as usize].to_vec()} else {continue}
         } else {wr_u32(raw,le)[..sz as usize].to_vec()};
         entries.push(IfdEntry{tag,ftype:ft,count:cnt,data:d});
     }
@@ -354,8 +356,7 @@ fn read_exif_impl(path:&str) -> Result<Vec<ExifEntry>,String> {
 
 // ═══════════════════════════════════════════ Write EXIF ═══════════════════
 
-fn write_exif_to_tiff(input:&str, output:&str, entries:&[ExifEntry]) -> Result<(),String> {
-    let data=fs::read(input).map_err(|e|format!("read: {}",e))?;
+fn write_exif_to_tiff(data:&[u8], output:&str, entries:&[ExifEntry]) -> Result<(),String> {
     let le=data[0]==0x49;
     if rd_u16(&data[2..4],le)!=0x002A {return Err("Bad TIFF".into())}
     let ifd0_off=rd_u32(&data[4..8],le) as usize;
@@ -418,8 +419,7 @@ fn write_exif_to_tiff(input:&str, output:&str, entries:&[ExifEntry]) -> Result<(
     fs::write(output,&out).map_err(|e|format!("write: {}",e))
 }
 
-fn write_exif_to_jpeg(input:&str, output:&str, entries:&[ExifEntry]) -> Result<(),String> {
-    let data=fs::read(input).map_err(|e|format!("read: {}",e))?;
+fn write_exif_to_jpeg(data:&[u8], output:&str, entries:&[ExifEntry]) -> Result<(),String> {
     // Build EXIF blob (big-endian for JPEG)
     let exif_data=build_exif_blob(entries,false); // le=false → big-endian
     let mut app1_payload=b"Exif\x00\x00".to_vec(); app1_payload.extend_from_slice(&exif_data);
@@ -473,8 +473,8 @@ fn write_exif_to_jpeg(input:&str, output:&str, entries:&[ExifEntry]) -> Result<(
 fn write_exif_impl(input:&str, output:&str, entries:&[ExifEntry]) -> Result<(),String> {
     let data=fs::read(input).map_err(|e|format!("read: {}",e))?;
     match detect_format(&data) {
-        ImgFmt::Tiff=>write_exif_to_tiff(input,output,entries),
-        ImgFmt::Jpeg=>write_exif_to_jpeg(input,output,entries),
+        ImgFmt::Tiff=>write_exif_to_tiff(&data,output,entries),
+        ImgFmt::Jpeg=>write_exif_to_jpeg(&data,output,entries),
         ImgFmt::Unknown=>Err("Unsupported image format".into()),
     }
 }
