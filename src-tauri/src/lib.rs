@@ -1,5 +1,4 @@
 use std::fs;
-use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use serde::{Deserialize, Serialize};
 
 // ═══════════════════════════════════════════ Types ═══════════════════════════
@@ -494,29 +493,48 @@ fn get_tiff_dimensions(data:&[u8]) -> Option<(u32,u32)> {
     Some((width.max(1),height.max(1)))
 }
 
-// ═══════════════════════════════════════════ Preview ═══════════════════════
+// ═══════════════════════════════════════════ Preview (dimensions only) ═════
 
-fn get_preview_base64_impl(path:&str) -> Result<String,String> {
+fn get_preview_impl(path:&str) -> Result<String,String> {
     let ext=std::path::Path::new(path).extension().and_then(|e|e.to_str()).unwrap_or("").to_lowercase();
+    let data=fs::read(path).map_err(|e|format!("read: {}",e))?;
 
-    // TIFF: skip decode to avoid OOM on large scans; return dimensions
     if ext=="tif"||ext=="tiff" {
-        let data=fs::read(path).map_err(|e|format!("read: {}",e))?;
-        return match get_tiff_dimensions(&data) {
+        match get_tiff_dimensions(&data) {
             Some((w,h)) => Err(format!("TIFF|{}x{}",w,h)),
-            None => Err("TIFF|unknown".into()),
-        };
+            None => Err("TIFF|?".into()),
+        }
+    } else if ext=="jpg"||ext=="jpeg" {
+        // Quick JPEG dimensions from SOF marker
+        match get_jpeg_dimensions(&data) {
+            Some((w,h)) => Err(format!("JPEG|{}x{}",w,h)),
+            None => Err("JPEG|?".into()),
+        }
+    } else {
+        Err("no preview".into())
     }
+}
 
-    // JPEG/PNG: decode with size limit
-    let img=image::open(path).map_err(|e|format!("decode: {}",e))?;
-    let max_dim=900u32;
-    let(iw,ih)=(img.width(),img.height());
-    let(pw,ph)=if iw>ih {(max_dim,max_dim*ih/iw.max(1))} else {(max_dim*iw/ih.max(1),max_dim)};
-    let img=img.resize_exact(pw.max(1),ph.max(1),image::imageops::FilterType::Nearest);
-    let mut buf=Vec::new();
-    img.write_to(&mut std::io::Cursor::new(&mut buf),image::ImageFormat::Png).map_err(|e|format!("PNG: {}",e))?;
-    Ok(BASE64.encode(&buf))
+/// Quick JPEG dimension parse (reads SOF0/SOF2 marker, doesn't decode pixels)
+fn get_jpeg_dimensions(data:&[u8]) -> Option<(u32,u32)> {
+    let mut pos=2usize;
+    while pos+8<data.len() {
+        if data[pos]!=0xFF {pos+=1; continue}
+        let m=data[pos+1];
+        if m==0xC0||m==0xC2 {
+            // SOF0/SOF2: after marker + length(2) + precision(1) = 3 bytes, then height(2) + width(2)
+            if pos+9<data.len() {
+                let h=((data[pos+5] as u32)<<8)|(data[pos+6] as u32);
+                let w=((data[pos+7] as u32)<<8)|(data[pos+8] as u32);
+                return Some((w,h));
+            }
+        }
+        if m==0xD8||m==0xD9||(m>=0xD0&&m<=0xD7) {pos+=2; continue}
+        if m==0xDA {break} // SOS: image data starts
+        let slen=if pos+4<=data.len() {((data[pos+2] as usize)<<8)|(data[pos+3] as usize)} else {2};
+        pos+=2+if slen<2{2}else{slen};
+    }
+    None
 }
 
 // ═══════════════════════════════════════════ Commands ══════════════════════
@@ -530,7 +548,7 @@ fn write_image_exif(input_path:String, output_path:String, entries:Vec<ExifEntry
 }
 
 #[tauri::command]
-fn get_preview_base64(path:String) -> Result<String,String> { get_preview_base64_impl(&path) }
+fn get_preview_base64(path:String) -> Result<String,String> { get_preview_impl(&path) }
 
 #[tauri::command]
 fn read_json_file(path:String) -> Result<serde_json::Value,String> {
