@@ -16,7 +16,7 @@ interface Props {
   onSortByName: () => void;
 }
 
-const DEFAULT_PATTERN = "{DateTimeOriginal}_{Make}_{ReelName}_{ImageNumber}";
+const DEFAULT_PATTERN = "{Index}_{DateTimeOriginal}_{Make}_{ImageNumber}";
 
 function sanitizeFilename(s: string): string {
   return s
@@ -28,9 +28,11 @@ function sanitizeFilename(s: string): string {
     .slice(0, 120);                // reasonable max length
 }
 
-/** Resolve {FieldName} placeholders against image EXIF */
-function resolvePattern(pattern: string, img: ImageFileWithMatch): string {
+/** Resolve {FieldName} / {Index} placeholders against image EXIF */
+function resolvePattern(pattern: string, img: ImageFileWithMatch, index: number): string {
   return pattern.replace(/\{(\w+)\}/g, (_, field: string) => {
+    // Built-in: {Index} = 1-based position in list, zero-padded to 3 digits
+    if (field === "Index") return String(index + 1).padStart(3, "0");
     const entry = img.exif.find(e => e.tag === field);
     if (!entry) return ""; // field not found → remove placeholder
     let val = entry.value;
@@ -53,7 +55,7 @@ export default function Toolbar({
 }: Props) {
   const [filenamePattern, setFilenamePattern] = useState(DEFAULT_PATTERN);
   const selectedImage = selectedIndex >= 0 ? images[selectedIndex] : null;
-  const namePreview = selectedImage ? resolvePattern(filenamePattern, selectedImage) : "";
+  const namePreview = selectedImage ? resolvePattern(filenamePattern, selectedImage, selectedIndex) : "";
 
   // ── 导入图片（跳过缩略图生成，延迟加载）──
   const handleImportImages = async () => {
@@ -135,10 +137,11 @@ export default function Toolbar({
     setSaving(true);
     let saved = 0, failed = 0, skipped = 0;
 
-    for (const img of images) {
+    for (let i = 0; i < images.length; i++) {
+      const img = images[i];
       if (img.exif.length === 0) { skipped++; continue; }
       // Resolve filename from pattern; fallback to original if empty
-      const resolved = resolvePattern(filenamePattern, img).replace(/^_+|_+$/g, "").replace(/_+/g, "_");
+      const resolved = resolvePattern(filenamePattern, img, i).replace(/^_+|_+$/g, "").replace(/_+/g, "_");
       const baseName = resolved || img.name.replace(/\.[^.]+$/, "");
       const ext = img.name.split(".").pop() || "tif";
       const outPath = `${outputFolder}/${baseName}.${ext}`;
