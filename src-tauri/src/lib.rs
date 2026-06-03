@@ -208,8 +208,8 @@ fn build_ifd(entries:&[IfdEntry], le:bool, base:usize) -> (Vec<u8>,Vec<u8>) {
 // ═══════════════════════════════════════════ Build complete TIFF EXIF blob ═
 
 /// Build a self-contained TIFF EXIF blob (for JPEG APP1 or TIFF).
-/// Returns (tiff_header_8bytes, ifd0_block, extra_data, exif_ifd_block, exif_extra, gps_ifd_block, gps_extra)
-/// All offsets are relative to the start of the TIFF header.
+/// Self-contained TIFF EXIF blob for JPEG APP1 embedding.
+/// Layout: TIFF header + IFD0 + extra + ExifIFD + extra + GPSIFD + extra
 fn build_exif_blob(entries:&[ExifEntry], le:bool) -> Vec<u8> {
     let mut ifd0_new=Vec::new(); let mut exif_new=Vec::new(); let mut gps_new=Vec::new();
     for e in entries {
@@ -225,32 +225,44 @@ fn build_exif_blob(entries:&[ExifEntry], le:bool) -> Vec<u8> {
         let cnt=match ft {2=>d.len() as u32,5=>(d.len()/8) as u32,3=>(d.len()/2) as u32,_=>d.len() as u32};
         IfdEntry{tag:info.id,ftype:ft,count:cnt,data:d}
     };
-    let ifd0_enc:Vec<_>=ifd0_new.iter().map(enc).collect();
+    let ifd0_user:Vec<_>=ifd0_new.iter().map(enc).collect();
     let exif_enc:Vec<_>=exif_new.iter().map(enc).collect();
     let gps_enc:Vec<_>=gps_new.iter().map(enc).collect();
 
-    // Lay out: TIFF header(8) + IFD0 + extra + ExifIFD + extra + GPSIFD + extra
+    /// Compute extra-data size for a set of IFD entries
+    fn extra_size(entries:&[IfdEntry]) -> usize {
+        entries.iter().filter(|e|value_bytes(e.ftype,e.count)>4)
+            .map(|e|{let l=e.data.len();if l%2==0{l}else{l+1}}).sum()
+    }
+
+    // Step 1: build merged IFD0 with dummy pointers to calculate its real size
     let hdr_sz=8usize;
     let ifd0_base=hdr_sz;
-    let (ifd0_blk,ifd0_ext)=build_ifd(&ifd0_enc,le,ifd0_base);
-    let exif_base=hdr_sz+ifd0_blk.len()+ifd0_ext.len();
-    let (exif_blk,exif_ext)=build_ifd(&exif_enc,le,exif_base);
-    let gps_base=hdr_sz+ifd0_blk.len()+ifd0_ext.len()+exif_blk.len()+exif_ext.len();
-    let (gps_blk,gps_ext)=build_ifd(&gps_enc,le,gps_base);
+    let mut merged=ifd0_user.clone();
+    // Add dummy ExifIFD/GPSInfo pointers (offsets will be corrected later)
+    if has_exif {merged.push(IfdEntry{tag:0x8769,ftype:4,count:1,data:vec![0,0,0,0]});}
+    if has_gps  {merged.push(IfdEntry{tag:0x8825,ftype:4,count:1,data:vec![0,0,0,0]});}
+    let ifd0_hdr_sz=2+merged.len()*12+4;
+    let ifd0_ext_sz=extra_size(&merged);
+    let ifd0_total=ifd0_hdr_sz+ifd0_ext_sz;
 
-    // Build merged IFD0 with ExifIFD/GPSInfo pointers
-    let mut merged=ifd0_enc.clone();
+    // Step 2: compute real offsets based on actual IFD0 size
+    let exif_base=hdr_sz+ifd0_total;
+    let (exif_blk,exif_ext)=build_ifd(&exif_enc,le,exif_base);
+    let gps_base=exif_base+exif_blk.len()+exif_ext.len();
+    let (gps_blk,gps_ext)=if has_gps {build_ifd(&gps_enc,le,gps_base)}else{(vec![],vec![])};
+
+    // Step 3: correct ExifIFD/GPSInfo pointer values in merged
     if has_exif {
         let d=wr_u32(exif_base as u32,le).to_vec();
-        if let Some(p)=merged.iter().position(|x|x.tag==0x8769) {merged[p].data=d;merged[p].ftype=4;merged[p].count=1;}
-        else {merged.push(IfdEntry{tag:0x8769,ftype:4,count:1,data:d});}
+        if let Some(p)=merged.iter().position(|x|x.tag==0x8769) {merged[p].data=d;}
     }
     if has_gps {
         let d=wr_u32(gps_base as u32,le).to_vec();
-        if let Some(p)=merged.iter().position(|x|x.tag==0x8825) {merged[p].data=d;merged[p].ftype=4;merged[p].count=1;}
-        else {merged.push(IfdEntry{tag:0x8825,ftype:4,count:1,data:d});}
+        if let Some(p)=merged.iter().position(|x|x.tag==0x8825) {merged[p].data=d;}
     }
-    let (ifd0_final,ifd0_final_ext)=build_ifd(&merged,le,ifd0_base);
+    // Rebuild IFD0 with correct pointers (same size since pointers are inline LONG)
+    let(ifd0_final,ifd0_final_ext)=build_ifd(&merged,le,ifd0_base);
 
     // Build TIFF header
     let mut hdr=Vec::with_capacity(8);
@@ -258,7 +270,6 @@ fn build_exif_blob(entries:&[ExifEntry], le:bool) -> Vec<u8> {
     hdr.extend_from_slice(&wr_u16(0x002A,le));
     hdr.extend_from_slice(&wr_u32(ifd0_base as u32,le));
 
-    // Concat: header + IFD0 + extra + ExifIFD + extra + GPSIFD + extra
     let mut out=Vec::new();
     out.extend_from_slice(&hdr);
     out.extend_from_slice(&ifd0_final); out.extend_from_slice(&ifd0_final_ext);
