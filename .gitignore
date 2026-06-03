@@ -7,3 +7,4 @@ src-tauri/target/
 Thumbs.db
 images/
 output/
+.claude/
