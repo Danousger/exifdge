@@ -139,9 +139,16 @@ fn encode_value(tag_id:u16, value_str:&str, le:bool) -> (u16,Vec<u8>) {
             (3,wr_u16(v,le).to_vec())
         }
         0xA300 => { let v:u8=value_str.trim().parse().unwrap_or(0); (7,vec![v]) }
-        0x9286 => { // UserComment: always ASCII prefix + UTF-8 (most compatible)
-            let mut b=vec![0x41,0x53,0x43,0x49,0x49,0x00,0x00,0x00];
-            b.extend_from_slice(value_str.as_bytes()); (7,b)
+        0x9286 => { // UserComment: ASCII for English, UNICODE for CJK
+            let is_ascii=value_str.chars().all(|c|c.is_ascii());
+            if is_ascii {
+                let mut b=vec![0x41,0x53,0x43,0x49,0x49,0x00,0x00,0x00];
+                b.extend_from_slice(value_str.as_bytes()); (7,b)
+            } else {
+                let mut b=vec![0x55,0x4E,0x49,0x43,0x4F,0x44,0x45,0x00];
+                for c in value_str.encode_utf16() {b.extend_from_slice(&c.to_le_bytes());}
+                (7,b)
+            }
         }
         _ => { let mut b=value_str.as_bytes().to_vec(); b.push(0); (2,b) } // ASCII
     }
@@ -285,9 +292,14 @@ fn build_exif_blob(entries:&[ExifEntry], le:bool) -> Vec<u8> {
 // ═══════════════════════════════════════════ Format IFD value ═════════════
 
 fn fmt_val(tag:u16, ft:u16, cnt:u32, data:&[u8], le:bool) -> String {
-    // UserComment: strip 8-byte encoding prefix
     if tag==0x9286 && data.len()>8 {
-        return String::from_utf8_lossy(&data[8..]).to_string();
+        let prefix=&data[..8];
+        return if prefix==b"UNICODE\0" {
+            let u16s:Vec<u16>=data[8..].chunks(2).filter(|c|c.len()==2).map(|c|u16::from_le_bytes([c[0],c[1]])).collect();
+            String::from_utf16_lossy(&u16s).trim_end_matches('\0').to_string()
+        } else {
+            String::from_utf8_lossy(&data[8..]).trim_end_matches('\0').to_string()
+        };
     }
     format_ifd_value(ft,cnt,data,le)
 }
