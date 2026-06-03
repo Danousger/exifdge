@@ -1,0 +1,245 @@
+:root {
+  --bg: #1a1a2e;
+  --panel: #16213e;
+  --accent: #0f3460;
+  --highlight: #e94560;
+  --text: #eee;
+  --text-dim: #aaa;
+  --border: #2a2a4a;
+  --btn: #e94560;
+  --btn-hover: #c73b52;
+  --btn2: #0f3460;
+  --btn2-hover: #1a4a80;
+  --success: #4caf50;
+  --error: #f44336;
+  --input-bg: #1a1a2e;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+  height: 100vh;
+}
+
+#root {
+  height: 100vh;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+/* ── Toolbar ── */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.toolbar button {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+
+.btn-primary {
+  background: var(--btn);
+  color: #fff;
+}
+.btn-primary:hover {
+  background: var(--btn-hover);
+}
+
+.btn-secondary {
+  background: var(--btn2);
+  color: #fff;
+}
+.btn-secondary:hover {
+  background: var(--btn2-hover);
+}
+
+.btn-success {
+  background: #2e7d32;
+  color: #fff;
+}
+.btn-success:hover {
+  background: #1b5e20;
+}
+
+.toolbar select {
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 13px;
+  min-width: 160px;
+  max-width: 300px;
+}
+
+.toolbar span {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.toolbar .spacer {
+  flex: 1;
+}
+
+/* ── Message ── */
+.message {
+  padding: 8px 16px;
+  font-size: 13px;
+  text-align: center;
+}
+.message.error {
+  background: #4a1a1a;
+  color: var(--error);
+}
+.message.success {
+  background: #1a3a1a;
+  color: var(--success);
+}
+
+/* ── Main Content ── */
+.main-content {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* ── Left Panel: Image Preview ── */
+.left-panel {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #111;
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.preview-placeholder {
+  color: var(--text-dim);
+  font-size: 14px;
+  text-align: center;
+  padding: 20px;
+}
+
+.preview-image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+/* ── Right Panel: EXIF Table ── */
+.right-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--panel);
+}
+
+.right-panel h3 {
+  padding: 12px 16px;
+  font-size: 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.table-scroll {
+  flex: 1;
+  overflow: auto;
+}
+
+.exif-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.exif-table th,
+.exif-table td {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.exif-table th {
+  position: sticky;
+  top: 0;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 500;
+}
+
+.exif-table td input {
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.exif-table td input:focus {
+  outline: none;
+  border-color: var(--highlight);
+}
+
+.exif-table .del-btn {
+  padding: 3px 10px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  background: #5a1a1a;
+  color: var(--error);
+  transition: background 0.15s;
+}
+.exif-table .del-btn:hover {
+  background: #7a2a2a;
+}
+
+.table-actions {
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.table-actions button {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  background: var(--btn2);
+  color: #fff;
+}
+
+.table-actions button:hover {
+  background: var(--btn2-hover);
+}
